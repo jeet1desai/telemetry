@@ -1,0 +1,29 @@
+{
+  "name": "apex-backend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "db:init": "node src/scripts/initDb.js",
+    "warm:telemetry": "node src/scripts/warmTelemetry.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "pdfjs-dist": "^6.5.438",
+    "pg": "^8.13.3",
+    "rss-parser": "^3.13.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1"
+  }
+}
