@@ -72,7 +72,7 @@ function parseCorsOrigin(rawOrigin) {
   if (value === '*') return '*';
   const origins = value
     .split(',')
-    .map((s) => s.trim())
+    .map((s) => s.trim().replace(/\/+$/, ''))
     .filter(Boolean);
   return origins.length ? origins : ['http://localhost:3000'];
 }

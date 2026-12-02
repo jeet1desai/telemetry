@@ -27,9 +27,18 @@ if (config.trustProxy !== false) {
   app.set('trust proxy', config.trustProxy);
 }
 
+const frameAncestors =
+  config.corsOrigin === '*'
+    ? '*'
+    : `'self' ${Array.isArray(config.corsOrigin) ? config.corsOrigin.join(' ') : ''}`.trim();
+
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  if (req.path.startsWith('/api/fia-docs/') && req.path.endsWith('/pdf')) {
+    res.setHeader('Content-Security-Policy', `frame-ancestors ${frameAncestors}`);
+  } else {
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  }
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   if (config.isProd && req.secure) {
