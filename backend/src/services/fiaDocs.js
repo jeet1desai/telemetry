@@ -2,7 +2,7 @@
 //  FIA Official Decision Documents Scraper, Auto-Sync & PostgreSQL Store
 // ==============================
 import { pool } from '../db/pool.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { logWarn } from '../utils/logger.js';
 
 const FIA_ORIGIN = 'https://www.fia.com';
 const FIA_CHAMPIONSHIP_PATH = '/documents/championships/fia-formula-one-world-championship-14';
@@ -164,25 +164,38 @@ async function readFiaCache(key) {
 
 async function saveParsedDocs(season, docs) {
   if (!docs.length) return 0;
-  let inserted = 0;
-  for (const doc of docs) {
-    const r = await pool.query(
-      `INSERT INTO fia_documents (season, event, doc_number, category, title, url, published_at, fetched_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-       ON CONFLICT (url) DO UPDATE SET
-         season = EXCLUDED.season,
-         event = EXCLUDED.event,
-         doc_number = EXCLUDED.doc_number,
-         category = EXCLUDED.category,
-         title = EXCLUDED.title,
-         published_at = COALESCE(EXCLUDED.published_at, fia_documents.published_at),
-         fetched_at = NOW()
-       RETURNING (xmax = 0) AS is_new`,
-      [season, doc.event, doc.docNumber, doc.category, doc.title, doc.url, doc.publishedAt]
-    );
-    if (r.rows[0]?.is_new) inserted += 1;
-  }
-  return inserted;
+  const deduped = [...new Map(docs.map((doc) => [doc.url, doc])).values()];
+  const r = await pool.query(
+    `INSERT INTO fia_documents (season, event, doc_number, category, title, url, published_at, fetched_at)
+     SELECT $1, u.event, u.doc_number, u.category, u.title, u.url, u.published_at, NOW()
+     FROM UNNEST(
+       $2::text[],
+       $3::int[],
+       $4::text[],
+       $5::text[],
+       $6::text[],
+       $7::timestamptz[]
+     ) AS u(event, doc_number, category, title, url, published_at)
+     ON CONFLICT (url) DO UPDATE SET
+       season = EXCLUDED.season,
+       event = EXCLUDED.event,
+       doc_number = EXCLUDED.doc_number,
+       category = EXCLUDED.category,
+       title = EXCLUDED.title,
+       published_at = COALESCE(EXCLUDED.published_at, fia_documents.published_at),
+       fetched_at = NOW()
+     RETURNING (xmax = 0) AS is_new`,
+    [
+      season,
+      deduped.map((d) => d.event),
+      deduped.map((d) => d.docNumber ?? null),
+      deduped.map((d) => d.category),
+      deduped.map((d) => d.title),
+      deduped.map((d) => d.url),
+      deduped.map((d) => d.publishedAt ?? null),
+    ]
+  );
+  return r.rows.filter((row) => row.is_new).length;
 }
 
 /**
@@ -417,33 +430,4 @@ export async function getFiaDocRecord(id) {
     [numId]
   );
   return rows[0] || null;
-}
-
-/** Start automatic startup + periodic background sync into PostgreSQL. */
-export function startFiaAutoSync() {
-  const intervalMs = Math.max(
-    60_000,
-    Number(process.env.FIA_SYNC_INTERVAL_MS || DEFAULT_SYNC_INTERVAL_MS)
-  );
-
-  const run = async () => {
-    try {
-      const res = await syncFiaDocuments();
-      logInfo(
-        'fia-docs',
-        `Synced (${res.season} ${res.event || 'Event'}): ${res.fetched} fetched, +${res.inserted} new`
-      );
-    } catch (err) {
-      logWarn('fia-docs', 'Auto-sync notice', err);
-    }
-  };
-
-  // Run immediately after startup (slight 2s yield) and repeat on interval
-  const bootTimer = setTimeout(() => void run(), 1500);
-  const loopTimer = setInterval(() => void run(), intervalMs);
-
-  return () => {
-    clearTimeout(bootTimer);
-    clearInterval(loopTimer);
-  };
 }

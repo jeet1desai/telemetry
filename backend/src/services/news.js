@@ -249,33 +249,45 @@ export async function ingestNews() {
         );
         const sourceId = rows[0].id;
         const articles = await parseFeed(await fetchXml(src.feedUrl));
+        const deduped = [...new Map(articles.map((a) => [a.url, a])).values()];
         let inserted = 0;
 
-        for (const a of articles) {
+        if (deduped.length > 0) {
           const r = await pool.query(
             `INSERT INTO news_articles (source_id, category, title, url, summary, content, read_minutes, image_url, published_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             SELECT $1, u.category, u.title, u.url, u.summary, u.content, u.read_minutes, u.image_url, u.published_at
+             FROM UNNEST(
+               $2::varchar[],
+               $3::text[],
+               $4::text[],
+               $5::text[],
+               $6::text[],
+               $7::int[],
+               $8::text[],
+               $9::timestamptz[]
+             ) AS u(category, title, url, summary, content, read_minutes, image_url, published_at)
              ON CONFLICT (url) DO NOTHING
-             RETURNING id`,
+             RETURNING id, title`,
             [
               sourceId,
-              a.category,
-              a.title,
-              a.url,
-              a.summary,
-              a.content,
-              a.readMinutes,
-              a.imageUrl,
-              a.publishedAt,
+              deduped.map((a) => a.category),
+              deduped.map((a) => a.title),
+              deduped.map((a) => a.summary),
+              deduped.map((a) => a.content),
+              deduped.map((a) => a.readMinutes),
+              deduped.map((a) => a.imageUrl),
+              deduped.map((a) => a.publishedAt),
             ]
           );
-          if (r.rowCount > 0) {
-            inserted += 1;
-            const newId = r.rows[0].id;
-            await pool.query('UPDATE news_articles SET slug = $1 WHERE id = $2', [
-              makeSlug(a.title, newId),
-              newId,
-            ]);
+          inserted = r.rows.length;
+          if (inserted > 0) {
+            await pool.query(
+              `UPDATE news_articles AS na
+               SET slug = u.slug
+               FROM UNNEST($1::bigint[], $2::text[]) AS u(id, slug)
+               WHERE na.id = u.id`,
+              [r.rows.map((row) => row.id), r.rows.map((row) => makeSlug(row.title, row.id))]
+            );
           }
         }
         return {

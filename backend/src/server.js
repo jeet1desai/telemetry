@@ -4,14 +4,11 @@
 import app from './app.js';
 import { config } from './config/env.js';
 import { explainDbError, pool } from './db/pool.js';
-import { startFiaAutoSync } from './services/fiaDocs.js';
 import { liveHub } from './services/live/hub.js';
 import { ensureTelemetrySchema } from './services/openf1.js';
 import { ensurePaddockSchema } from './services/paddock.js';
 import { ensureTechnicalSchema } from './services/technicalUpdates.js';
 import { logError, logInfo, logWarn } from './utils/logger.js';
-
-let stopFiaSync = null;
 
 process.on('uncaughtException', (err) => {
   logError('process', 'Uncaught exception', err);
@@ -33,14 +30,12 @@ const server = app.listen(config.port, async () => {
       'db',
       `PostgreSQL connected (${config.db.database}@${config.db.host}:${config.db.port}) · ${res.rows[0].count} circuits`
     );
-    stopFiaSync = startFiaAutoSync();
   } catch (err) {
     logWarn('db', `PostgreSQL notice: ${explainDbError(err)}`, err);
   }
 });
 
 function shutdown() {
-  stopFiaSync?.();
   liveHub.close();
   const forceExit = setTimeout(() => process.exit(0), 5000);
   forceExit.unref();
