@@ -38,6 +38,11 @@ function mapCircuitRow(row, includeGeometry = false) {
   return item;
 }
 
+// Lightweight liveness ping (does not query PostgreSQL)
+router.get('/ping', (_req, res) => {
+  res.json({ status: 'ok' });
+});
+
 // Health check
 router.get('/health', async (_req, res, next) => {
   try {
