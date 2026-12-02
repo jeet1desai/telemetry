@@ -2,7 +2,6 @@
 //  Paddock Dashboard, Schedule, Standings, Results & News REST Routes
 // ==============================
 import { Router } from 'express';
-import { requireCronSecret } from '../middleware/cronAuth.js';
 import {
   getNewsArticleBySlugOrId,
   getNewsArticles,
@@ -140,15 +139,6 @@ router.get('/news/:slugOrId', async (req, res, next) => {
 });
 
 router.post('/news/ingest', async (_req, res, next) => {
-  try {
-    const reports = await ingestNews();
-    res.json({ reports });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.get('/cron/news', requireCronSecret, async (_req, res, next) => {
   try {
     const reports = await ingestNews();
     res.json({ reports });

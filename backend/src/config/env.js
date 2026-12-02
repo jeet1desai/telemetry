@@ -101,7 +101,6 @@ export const config = {
   corsOrigin: parseCorsOrigin(process.env.CORS_ORIGIN),
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY, isProd),
   serveFrontend: parseBoolean(process.env.SERVE_FRONTEND, isProd),
-  cronSecret: process.env.CRON_SECRET?.trim() || '',
   db: {
     host: dbHost,
     port: pgFromUrl?.port || parsePositiveInt(process.env.PGPORT, 5432),
