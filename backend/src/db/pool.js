@@ -16,7 +16,7 @@ export function createPool(databaseOverride) {
     ssl: config.db.ssl || undefined,
     max: config.db.max,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: 10000,
   });
 }
 

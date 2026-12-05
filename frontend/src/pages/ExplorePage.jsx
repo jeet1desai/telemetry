@@ -790,6 +790,8 @@ export default function ExplorePage() {
         byId={byId}
         outlines={activeOutlines}
         speedTrack={activeTelemetry ? activeTelemetry.speedTrack : null}
+        circuit3dActive={Boolean(selected || activeTelemetry || isLiveView)}
+        autoPitch3d={Boolean(activeTelemetry || isLiveView)}
         telemetryActive={Boolean(activeTelemetry || (isLiveView && !liveHudCollapsed))}
         selected={selected}
         hoveredId={hoveredId}

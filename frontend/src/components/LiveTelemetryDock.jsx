@@ -149,6 +149,9 @@ export default function LiveTelemetryDock({
   const collapsedRef = useRef(collapsed);
   collapsedRef.current = collapsed;
 
+  const trackStatusRef = useRef('');
+  trackStatusRef.current = String(liveState?.TrackStatus?.Status || '');
+
   const samples = trackProfile?.samples || [];
   const rows = useMemo(() => buildLiveRows(liveState), [liveState]);
   const info = liveState?.SessionInfo;
@@ -327,6 +330,7 @@ export default function LiveTelemetryDock({
       const features = [];
       let followTarget = null;
       const hudSamples = {};
+      let leaderRenderP = null;
 
       // When HUD is hidden, show full-track overview without highlighting or following any driver
       const activeFocus = collapsedRef.current
@@ -350,6 +354,7 @@ export default function LiveTelemetryDock({
 
         const pt = sampleTelemetryAtProgress(samples, car.renderP);
         if (!pt) continue;
+        if (leaderRenderP === null) leaderRenderP = car.renderP;
 
         const isFocused = r.num === activeFocus;
         if (isFocused) {
@@ -368,11 +373,32 @@ export default function LiveTelemetryDock({
             id: Number(r.num) || idx + 1,
             rank: isFocused ? 0 : idx + 1,
             focused: isFocused ? 1 : 0,
+            inPit: r.inPit ? 1 : 0,
             bearing: Number(pt.heading) || 0,
             color: r.color,
             label: isFocused ? `${r.tla}${statusTag || ` P${r.pos}`}` : `${r.tla}${statusTag}`,
           },
         });
+      }
+
+      if (trackStatusRef.current === '4' && leaderRenderP !== null) {
+        const scPt = sampleTelemetryAtProgress(samples, wrap01(leaderRenderP + 0.015));
+        if (scPt) {
+          features.push({
+            type: 'Feature',
+            id: 'SC',
+            geometry: { type: 'Point', coordinates: [scPt.lon, scPt.lat] },
+            properties: {
+              id: 'SC',
+              rank: 0.5,
+              focused: 0,
+              isSafetyCar: 1,
+              bearing: Number(scPt.heading) || 0,
+              color: '#ff9f1a',
+              label: 'SC',
+            },
+          });
+        }
       }
 
       if (mapRef.current && mapRef.current.updateTelemetryCars) {

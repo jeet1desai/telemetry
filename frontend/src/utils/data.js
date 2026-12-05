@@ -481,6 +481,28 @@ export function sampleRaceAtTime(
     else hi = mid;
   }
   const lap = laps[lo];
+  const nextLap = laps[lo + 1] || null;
+  const lapEnd = lap.t0 + lap.dt;
+  if (nextLap && raceTimeSec > lapEnd && nextLap.t0 - lapEnd > 4) {
+    const ptPit = sampleTelemetryAtProgress(ref, 0.01);
+    return {
+      ...ptPit,
+      t: raceTimeSec,
+      speed: 0,
+      gear: 1,
+      throttle: 0,
+      brake: 100,
+      drs: 0,
+      lapNumber: lap.l,
+      lapDuration: lap.dt,
+      totalProgress: lap.l - 0.02,
+      compound: findStintCompound(driver.stints, lap.l),
+      inPit: true,
+      pitBlend: 1,
+      finished: false,
+      retired: false,
+    };
+  }
   const elapsed = Math.max(0, Math.min(lap.dt, raceTimeSec - lap.t0));
 
   const s1 = lap.s1 || lap.dt * 0.33;
@@ -503,6 +525,8 @@ export function sampleRaceAtTime(
   const pt = sampleTelemetryAtProgress(ref, p);
   const speedRatio = Math.max(0.45, Math.min(1.12, refLapDuration / Math.max(lap.dt, 1)));
 
+  const pitBlend = lap.pit ? (p <= 0.12 ? 1 : p < 0.18 ? 1 - (p - 0.12) / 0.06 : 0) : 0;
+
   return {
     ...pt,
     t: raceTimeSec,
@@ -511,7 +535,8 @@ export function sampleRaceAtTime(
     lapDuration: lap.dt,
     totalProgress: lap.l - 1 + p,
     compound: findStintCompound(driver.stints, lap.l),
-    inPit: Boolean(lap.pit && p < 0.22),
+    inPit: Boolean(lap.pit && p < 0.16),
+    pitBlend,
     finished: false,
     retired: false,
   };

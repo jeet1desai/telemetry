@@ -9,7 +9,6 @@ import {
   sampleTelemetryAtTime,
   timeAtProgress,
 } from '../utils/data.js';
-import { CheckIcon, LinkIcon } from './Icons.jsx';
 import DriverOnboardOverlay from './DriverOnboardOverlay.jsx';
 
 const COMPOUND_META = {
@@ -139,7 +138,6 @@ export default function TelemetryDock({
   const [playbackRate, setPlaybackRate] = useState(1);
   const [raceAlert, setRaceAlert] = useState(null);
   const [currentTime, setCurrentTime] = useState(0);
-  const [copied, setCopied] = useState(false);
 
   const timeRef = useRef(0);
   const lastFrameRef = useRef(0);
@@ -153,6 +151,37 @@ export default function TelemetryDock({
   rateRef.current = playbackRate;
   const prevLeaderNumRef = useRef(null);
   const prevPitRef = useRef(false);
+
+  const safetyCarWindows = useMemo(() => {
+    if (!isRace) return [];
+    if (Array.isArray(telemetry?.safetyCarWindows)) return telemetry.safetyCarWindows;
+    const windows = [];
+    const step = 15;
+    let activeStart = null;
+    for (let t = Math.max(60, refLapDuration); t < maxDuration - 20; t += step) {
+      let slow = 0;
+      let total = 0;
+      for (const d of drivers) {
+        const laps = d.raceLaps;
+        if (!laps?.length) continue;
+        const lap = laps.find((l) => t >= l.t0 && t < l.t0 + l.dt);
+        if (!lap || lap.pit) continue;
+        total += 1;
+        if (lap.dt >= refLapDuration * 1.28) slow += 1;
+      }
+      const isSc = total >= 6 && slow / total >= 0.5;
+      if (isSc && activeStart === null) activeStart = t;
+      else if (!isSc && activeStart !== null) {
+        windows.push({ startSec: activeStart, endSec: t });
+        activeStart = null;
+      }
+    }
+    if (activeStart !== null) windows.push({ startSec: activeStart, endSec: maxDuration });
+    return windows;
+  }, [isRace, telemetry?.safetyCarWindows, drivers, refLapDuration, maxDuration]);
+
+  const safetyCarRef = useRef(safetyCarWindows);
+  safetyCarRef.current = safetyCarWindows;
 
   const sampleDriverAt = useCallback(
     (d, tSec) =>
@@ -218,11 +247,17 @@ export default function TelemetryDock({
       const focusedNum = focusedDriver ? focusedDriver.driverNumber : null;
       const features = [];
       let followTarget = null;
+      let leaderSample = null;
+      let leaderDriverRef = null;
 
       for (let idx = 0; idx < drivers.length; idx += 1) {
         const d = drivers[idx];
         const s = sampleDriverAt(d, tSec);
-        if (!s) continue;
+        if (!s || s.retired) continue;
+        if (!leaderSample) {
+          leaderSample = s;
+          leaderDriverRef = d;
+        }
         const isFocused = d.driverNumber === focusedNum;
         const color = isFocused ? focusedColor : d.teamColor || '#ccff00';
         if (isFocused) {
@@ -238,11 +273,38 @@ export default function TelemetryDock({
             id: d.driverNumber,
             rank: isFocused ? 0 : idx + 1,
             focused: isFocused ? 1 : 0,
+            inPit: s.inPit ? 1 : 0,
+            pitBlend: s.pitBlend ?? (s.inPit ? 1 : 0),
             bearing: Number(s.heading) || 0,
             color,
-            label: isFocused ? `${d.acronym} · ${s.speed}` : d.acronym,
+            label: isFocused
+              ? `${d.acronym} · ${s.inPit ? 'PIT' : s.speed}`
+              : s.inPit
+                ? `${d.acronym} PIT`
+                : d.acronym,
           },
         });
+      }
+
+      const scActive = safetyCarRef.current.some((w) => tSec >= w.startSec && tSec <= w.endSec);
+      if (scActive && leaderDriverRef) {
+        const scSample = sampleDriverAt(leaderDriverRef, tSec + 1.4);
+        if (scSample) {
+          features.push({
+            type: 'Feature',
+            id: 'SC',
+            geometry: { type: 'Point', coordinates: [scSample.lon, scSample.lat] },
+            properties: {
+              id: 'SC',
+              rank: 0.5,
+              focused: 0,
+              isSafetyCar: 1,
+              bearing: Number(scSample.heading) || 0,
+              color: '#ff9f1a',
+              label: 'SC',
+            },
+          });
+        }
       }
 
       if (mapRef.current && mapRef.current.updateTelemetryCars) {
@@ -436,19 +498,6 @@ export default function TelemetryDock({
     pushCarsToMap(nextT);
   };
 
-  const handleCopyShare = async () => {
-    const url = new URL(window.location.origin + '/');
-    if (circuitSlug) url.searchParams.set('circuit', circuitSlug);
-    url.searchParams.set('telemetry', String(sessionKey));
-    try {
-      await navigator.clipboard.writeText(url.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* ignore */
-    }
-  };
-
   // Emit subtle broadcast race alerts on lead swaps or focused driver pit entry
   useEffect(() => {
     const leaderNum = leaderDriver?.driverNumber;
@@ -603,16 +652,6 @@ export default function TelemetryDock({
             aria-pressed={followCam}
           >
             Follow 3D
-          </button>
-
-          <button
-            type="button"
-            className={`td-btn${copied ? ' is-active' : ''}`}
-            onClick={handleCopyShare}
-            title="Copy shareable all-driver telemetry link"
-          >
-            {copied ? <CheckIcon size={14} /> : <LinkIcon size={14} />}
-            <span>{copied ? 'Copied' : 'Share'}</span>
           </button>
 
           <button

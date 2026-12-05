@@ -7,6 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 maplibregl.setWorkerUrl(workerUrl);
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { createThreeTrackController, resolvePitDisplayCoord } from '../utils/threeTrackLayer.js';
 import { circuitsToGeoJSON } from '../utils/data.js';
 import { getCarSpriteCanvas } from '../utils/carSprite.js';
 import { WarningIcon } from './Icons.jsx';
@@ -17,20 +18,17 @@ const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 const HOME_CENTER = [14, 30];
 const BASE_CITY_FILTER = ['in', ['get', 'class'], ['literal', ['city', 'town']]];
 
-const FREE_SATELLITE_STYLE = {
+const OPENFREEMAP_DARK_STYLE = {
   version: 8,
   projection: { type: 'globe' },
+  light: {
+    anchor: 'viewport',
+    color: '#dbeafe',
+    intensity: 0.42,
+    position: [1.5, 210, 40],
+  },
   glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   sources: {
-    'esri-satellite': {
-      type: 'raster',
-      tiles: [
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      ],
-      tileSize: 256,
-      maxzoom: 17,
-      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
-    },
     openmaptiles: {
       type: 'vector',
       url: 'https://tiles.openfreemap.org/planet',
@@ -38,11 +36,103 @@ const FREE_SATELLITE_STYLE = {
   },
   layers: [
     {
-      id: 'satellite-tiles',
-      type: 'raster',
-      source: 'esri-satellite',
+      id: 'dark-bg',
+      type: 'background',
       paint: {
-        'raster-fade-duration': 200,
+        'background-color': '#090c12',
+      },
+    },
+    {
+      id: 'dark-water',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'water',
+      paint: {
+        'fill-color': '#0d1522',
+      },
+    },
+    {
+      id: 'dark-landuse',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      minzoom: 11,
+      paint: {
+        'fill-color': '#0d121a',
+        'fill-opacity': 0.85,
+      },
+    },
+    {
+      id: 'dark-park',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'park',
+      minzoom: 11,
+      paint: {
+        'fill-color': '#0e161d',
+        'fill-opacity': 0.7,
+      },
+    },
+    {
+      id: 'dark-roads',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 10,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#182130',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 1.1, 16, 2.4, 18, 3.8],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.25, 12, 0.9],
+      },
+    },
+    {
+      id: 'dark-pitlane',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 15.2,
+      filter: ['==', ['get', 'class'], 'raceway'],
+      paint: {
+        'line-color': '#eab308',
+        'line-dasharray': [2.2, 2.2],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 15.2, 1.5, 17.5, 3.2],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 15.2, 0.2, 16, 0.82],
+      },
+    },
+    {
+      id: 'dark-pitlane-label',
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 15.6,
+      filter: ['==', ['get', 'class'], 'raceway'],
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 260,
+        'text-field': 'PIT LANE',
+        'text-font': ['Noto Sans Bold'],
+        'text-size': 10.5,
+        'text-letter-spacing': 0.14,
+      },
+      paint: {
+        'text-color': '#eab308',
+        'text-halo-color': '#090c12',
+        'text-halo-width': 1.5,
+        'text-opacity': ['interpolate', ['linear'], ['zoom'], 15.6, 0, 16.2, 0.9],
+      },
+    },
+    {
+      id: 'dark-buildings',
+      type: 'fill-extrusion',
+      source: 'openmaptiles',
+      'source-layer': 'building',
+      minzoom: 13.5,
+      paint: {
+        'fill-extrusion-color': '#1e2736',
+        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+        'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.5, 0.88],
       },
     },
     {
@@ -111,6 +201,9 @@ const GlobeMap = forwardRef(function GlobeMap(
     byId,
     outlines,
     speedTrack,
+    kmlTrack,
+    circuit3dActive,
+    autoPitch3d,
     telemetryActive,
     selected,
     hoveredId,
@@ -128,10 +221,16 @@ const GlobeMap = forwardRef(function GlobeMap(
   const mapLoadedRef = useRef(false);
   const prevSelectedRef = useRef(null);
   const prevHoveredRef = useRef(null);
+  const prev3dActiveRef = useRef(false);
+  const prevAutoPitchRef = useRef(false);
   const provisionalFrameRef = useRef(false);
   const userMovedRef = useRef(false);
   const pendingCarsRef = useRef([]);
   const carsCanvasRef = useRef(null);
+  const threeCtrlRef = useRef(null);
+  if (!threeCtrlRef.current) {
+    threeCtrlRef.current = createThreeTrackController();
+  }
   const onboardBearingRef = useRef(0);
   const followStateRef = useRef({
     lastTs: 0,
@@ -145,6 +244,9 @@ const GlobeMap = forwardRef(function GlobeMap(
     byId,
     outlines,
     speedTrack,
+    kmlTrack,
+    circuit3dActive,
+    autoPitch3d,
     telemetryActive,
     selected,
     view,
@@ -157,6 +259,9 @@ const GlobeMap = forwardRef(function GlobeMap(
     byId,
     outlines,
     speedTrack,
+    kmlTrack,
+    circuit3dActive,
+    autoPitch3d,
     telemetryActive,
     selected,
     view,
@@ -335,6 +440,7 @@ const GlobeMap = forwardRef(function GlobeMap(
     ctx.clearRect(0, 0, rectW, rectH);
 
     const features = pendingCarsRef.current;
+    threeCtrlRef.current?.updateCars(features || []);
     if (!features || !features.length) return;
     const zoom = map.getZoom();
     if (zoom < 9.5) return;
@@ -355,8 +461,15 @@ const GlobeMap = forwardRef(function GlobeMap(
       const props = f && f.properties;
       if (!coords || !props) continue;
 
-      const lon = coords[0];
-      const lat = coords[1];
+      const carKey = props.isSafetyCar
+        ? 'SC'
+        : String(props.driverNumber ?? props.id ?? props.rank ?? props.acronym ?? i);
+      const synced = threeCtrlRef.current?.getDisplayCoord?.(carKey);
+      let lon = synced ? synced[0] : coords[0];
+      let lat = synced ? synced[1] : coords[1];
+      if (!synced && props.inPit && !props.isSafetyCar) {
+        [lon, lat] = resolvePitDisplayCoord(map, lon, lat, props.bearing);
+      }
       const p0 = map.project([lon, lat]);
       if (!Number.isFinite(p0.x) || !Number.isFinite(p0.y)) continue;
       if (p0.x < -80 || p0.x > rectW + 80 || p0.y < -80 || p0.y > rectH + 80) continue;
@@ -383,19 +496,45 @@ const GlobeMap = forwardRef(function GlobeMap(
         vy: ry / groundUnit,
         halfH,
         isFocused,
+        isSafetyCar: Boolean(props.isSafetyCar),
         rank: Number.isFinite(props.rank) ? props.rank : i + 1,
         color: props.color || '#ccff00',
         label: props.label || '',
       });
     }
 
-    if (!items.length) return;
+    const drawFinishPill = () => {
+      const fin = threeCtrlRef.current?.getFinishPoint?.();
+      if (!fin) return;
+      const fp = map.project(fin);
+      if (!Number.isFinite(fp.x) || !Number.isFinite(fp.y)) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(fp.x - 30, fp.y - 11, 60, 22, 6);
+      else ctx.rect(fp.x - 30, fp.y - 11, 60, 22);
+      ctx.fillStyle = 'rgba(13, 18, 26, 0.92)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.stroke();
+      ctx.font = '600 11px Inter, system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#e5ebf4';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🏁 Finish', fp.x, fp.y + 0.5);
+    };
+
+    if (!items.length) {
+      drawFinishPill();
+      return;
+    }
+    drawFinishPill();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
     for (const it of items) {
       if (!it.isFocused) continue;
-      const rHalo = it.halfH * 0.92;
+      const rHalo = it.halfH * (threeCtrlRef.current?.has3dCars() ? 0.62 : 0.92);
       ctx.save();
       ctx.setTransform(
         dpr * it.vx * rHalo,
@@ -417,6 +556,7 @@ const GlobeMap = forwardRef(function GlobeMap(
       (a, b) => a.p0.y - b.p0.y || (a.isFocused ? 1 : 0) - (b.isFocused ? 1 : 0)
     );
     for (const it of drawOrder) {
+      if (it.isSafetyCar && threeCtrlRef.current?.has3dSafetyCar?.()) continue;
       const sprite = getCarSpriteCanvas(it.color);
       const sc = it.halfH / 128;
       ctx.setTransform(
@@ -450,17 +590,23 @@ const GlobeMap = forwardRef(function GlobeMap(
         });
       }
     }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     for (const it of labelOrder) {
       if (!it.label) continue;
-      const fontSize = it.isFocused ? 12.5 : 10.5;
+      const fontSize = it.isFocused ? 11.5 : 10;
       ctx.font = `700 ${fontSize}px Inter, system-ui, -apple-system, sans-serif`;
-      const w = ctx.measureText(it.label).width;
-      const h = fontSize + 2;
+      const textW = ctx.measureText(it.label).width;
+      const padX = it.isFocused ? 7 : 5;
+      const pillW = Math.ceil(textW + padX * 2);
+      const pillH = it.isFocused ? 20 : 17;
       const screenHalfV = it.halfH * (Math.abs(it.uy) + 0.42 * Math.abs(it.vy));
       const topExt = Math.max(12, screenHalfV + 6);
-      const lx = it.p0.x;
-      const ly = it.p0.y - topExt;
-      const box = { l: lx - w / 2 - 5, r: lx + w / 2 + 5, t: ly - h - 2, b: ly + 3 };
+      const cx = it.p0.x;
+      const py = it.p0.y - topExt - pillH;
+      const px = cx - pillW / 2;
+      const box = { l: px - 2, r: px + pillW + 2, t: py - 2, b: py + pillH + 2 };
+
       if (!it.isFocused) {
         let overlaps = false;
         for (const p of placed) {
@@ -472,9 +618,32 @@ const GlobeMap = forwardRef(function GlobeMap(
         if (overlaps) continue;
       }
       placed.push({ ...box, b: Math.max(box.b, it.p0.y + 8) });
-      ctx.strokeText(it.label, lx, ly);
-      ctx.fillStyle = it.isFocused ? '#ccff00' : '#ffffff';
-      ctx.fillText(it.label, lx, ly);
+
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(px, py, pillW, pillH, 5);
+      } else {
+        ctx.rect(px, py, pillW, pillH);
+      }
+      ctx.fillStyle = it.isFocused ? it.color : 'rgba(10, 14, 21, 0.92)';
+      ctx.fill();
+      ctx.lineWidth = it.isFocused ? 1.2 : 1.5;
+      ctx.strokeStyle = it.isFocused ? 'rgba(255, 255, 255, 0.45)' : it.color;
+      ctx.stroke();
+
+      let textColor = '#f4f7fb';
+      if (it.isFocused) {
+        const hex = String(it.color || '').replace('#', '');
+        if (hex.length === 6) {
+          const r = parseInt(hex.slice(0, 2), 16);
+          const g = parseInt(hex.slice(2, 4), 16);
+          const b = parseInt(hex.slice(4, 6), 16);
+          const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          if (luma > 0.62) textColor = '#080b10';
+        }
+      }
+      ctx.fillStyle = textColor;
+      ctx.fillText(it.label, cx, py + pillH / 2 + 0.5);
     }
   };
 
@@ -789,10 +958,10 @@ const GlobeMap = forwardRef(function GlobeMap(
     try {
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: FREE_SATELLITE_STYLE,
+        style: OPENFREEMAP_DARK_STYLE,
         center: HOME_CENTER,
         zoom: computeHomeZoom(),
-        maxZoom: 18,
+        maxZoom: 20.5,
         maxPitch: 78,
         fadeDuration: 0,
         dragRotate: false,
@@ -1005,6 +1174,10 @@ const GlobeMap = forwardRef(function GlobeMap(
         });
       }
 
+      if (!map.getLayer('three-circuit-3d') && threeCtrlRef.current) {
+        map.addLayer(threeCtrlRef.current.customLayer);
+      }
+
       applyCityLabelFilter();
 
       const firstLoad = !mapLoadedRef.current;
@@ -1015,6 +1188,7 @@ const GlobeMap = forwardRef(function GlobeMap(
       } else {
         flyHome(HOME_CENTER[0], false);
       }
+      sync3dCircuitRef.current?.();
       drawCarsCanvas();
     };
 
@@ -1135,15 +1309,73 @@ const GlobeMap = forwardRef(function GlobeMap(
     }
   }, [outlines, selected]);
 
+  const sync3dCircuitRef = useRef(null);
+  sync3dCircuitRef.current = () => {
+    const map = mapRef.current;
+    if (!map || !threeCtrlRef.current) return;
+
+    const {
+      kmlTrack: kml,
+      circuit3dActive: want3d,
+      autoPitch3d: wantPitch,
+      selected: sel,
+      outlines: ol,
+      speedTrack: st,
+    } = latestRef.current;
+    const outlineGeom =
+      sel?.geometry ||
+      (ol?.features || []).find((f) => f?.properties?.id === sel?.id)?.geometry ||
+      null;
+    const sourceData = kml || outlineGeom;
+    const active = Boolean((want3d || kml) && sourceData);
+
+    threeCtrlRef.current.rebuildTrack({
+      isActive: active,
+      trackInput: sourceData,
+      speedTrack: st,
+      kmlFeatures: kml,
+    });
+
+    if (map.getLayer('circuit-outlines')) {
+      map.setPaintProperty(
+        'circuit-outlines',
+        'line-opacity',
+        active ? ['interpolate', ['linear'], ['zoom'], 12, 0.85, 12.6, 0.04] : st ? 0.16 : 0.85
+      );
+    }
+    if (map.getLayer('telemetry-speed-line')) {
+      map.setPaintProperty('telemetry-speed-line', 'line-opacity', active ? 0 : 0.96);
+    }
+    if (map.getLayer('telemetry-speed-casing')) {
+      map.setPaintProperty('telemetry-speed-casing', 'line-opacity', active ? 0 : 0.65);
+    }
+
+    if (wantPitch && !prevAutoPitchRef.current && mapLoadedRef.current && map.getPitch() < 25) {
+      map.easeTo({ pitch: 52, bearing: -18, duration: 750 });
+    } else if (
+      !wantPitch &&
+      prevAutoPitchRef.current &&
+      mapLoadedRef.current &&
+      map.getPitch() > 5
+    ) {
+      map.easeTo({ pitch: 0, bearing: 0, duration: 500 });
+    }
+    prev3dActiveRef.current = active;
+    prevAutoPitchRef.current = Boolean(wantPitch);
+  };
+
   // Sync speed-colored OpenF1 GPS trace
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.getSource('telemetry-speed')) return;
     map.getSource('telemetry-speed').setData(speedTrack || EMPTY_FC);
-    if (map.getLayer('circuit-outlines')) {
-      map.setPaintProperty('circuit-outlines', 'line-opacity', speedTrack ? 0.16 : 0.85);
-    }
+    sync3dCircuitRef.current?.();
   }, [speedTrack]);
+
+  // Sync 3D circuit when Watch Full Race, Live, KML, or selected circuit changes
+  useEffect(() => {
+    sync3dCircuitRef.current?.();
+  }, [circuit3dActive, autoPitch3d, kmlTrack, selected, outlines]);
 
   // Sync selected feature-state
   useEffect(() => {
