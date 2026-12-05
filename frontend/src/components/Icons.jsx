@@ -257,3 +257,20 @@ export function GlobeIcon({ size = 18 }) {
     </svg>
   );
 }
+
+export function PlayIcon({ size = 13 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+      <path d="M3 1.8a.7.7 0 0 1 1.07-.6l6.2 3.9a.7.7 0 0 1 0 1.2l-6.2 3.9A.7.7 0 0 1 3 9.6V1.8Z" />
+    </svg>
+  );
+}
+
+export function PauseIcon({ size = 13 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+      <rect x="2.2" y="1.8" width="2.6" height="8.4" rx="0.8" />
+      <rect x="7.2" y="1.8" width="2.6" height="8.4" rx="0.8" />
+    </svg>
+  );
+}

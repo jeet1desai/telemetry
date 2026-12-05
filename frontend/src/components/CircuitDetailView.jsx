@@ -1,10 +1,8 @@
 // ==============================
-//  CircuitDetailView — selected circuit stats, stepper & share
+//  CircuitDetailView — selected circuit stats, stepper & telemetry
 // ==============================
-import { useEffect, useRef, useState } from 'react';
 import { formatLapTime } from '../utils/data.js';
-import { isMacPlatform } from '../utils/storage.js';
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CrosshairIcon, LinkIcon } from './Icons.jsx';
+import { ChevronLeftIcon, ChevronRightIcon } from './Icons.jsx';
 
 function StatValue({ value, unit }) {
   if (value == null) return '—';
@@ -29,23 +27,7 @@ export default function CircuitDetailView({
   onCloseTelemetry,
   onBack,
   onStep,
-  onRecenter,
-  onAnnounce,
 }) {
-  const [copied, setCopied] = useState(false);
-  const [fallbackUrl, setFallbackUrl] = useState('');
-  const copyTimerRef = useRef(0);
-  const fallbackInputRef = useRef(null);
-
-  // Reset share state whenever selected circuit changes
-  useEffect(() => {
-    clearTimeout(copyTimerRef.current);
-    setCopied(false);
-    setFallbackUrl('');
-  }, [circuit && circuit.id]);
-
-  useEffect(() => () => clearTimeout(copyTimerRef.current), []);
-
   if (!circuit) {
     return <section id="view-detail" className="view view-detail" hidden />;
   }
@@ -56,46 +38,6 @@ export default function CircuitDetailView({
   const prevCircuit = total ? sorted[(pos - 1 + total) % total] : null;
   const nextCircuit = total ? sorted[(pos + 1) % total] : null;
   const stats = circuit.stats;
-
-  const handleShare = async () => {
-    const url = new URL(window.location.origin + '/');
-    url.searchParams.set('circuit', circuit.slug);
-    const shareHref = url.href;
-
-    const isCoarse = window.matchMedia('(pointer: coarse)').matches;
-    if (navigator.share && isCoarse) {
-      try {
-        await navigator.share({
-          title: `${circuit.location} · Apex`,
-          url: shareHref,
-        });
-        return;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-      }
-    }
-
-    try {
-      if (!navigator.clipboard || !navigator.clipboard.writeText) {
-        throw new Error('Clipboard API unavailable');
-      }
-      await navigator.clipboard.writeText(shareHref);
-      clearTimeout(copyTimerRef.current);
-      setFallbackUrl('');
-      setCopied(true);
-      onAnnounce && onAnnounce('Link copied');
-      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.warn('Copy failed:', err);
-      setFallbackUrl(shareHref);
-      requestAnimationFrame(() => {
-        if (fallbackInputRef.current) {
-          fallbackInputRef.current.focus();
-          fallbackInputRef.current.select();
-        }
-      });
-    }
-  };
 
   return (
     <section
@@ -195,29 +137,6 @@ export default function CircuitDetailView({
             </dd>
           </div>
         </dl>
-
-        <div className="actions">
-          <button
-            id="share"
-            className={`btn btn-primary${copied ? ' is-copied' : ''}`}
-            type="button"
-            onClick={handleShare}
-          >
-            <LinkIcon />
-            <CheckIcon />
-            <span id="share-label">{copied ? 'Link copied' : 'Share link'}</span>
-          </button>
-          <button
-            id="recenter"
-            className="btn btn-ghost"
-            type="button"
-            aria-label="Recenter on track"
-            onClick={onRecenter}
-          >
-            <CrosshairIcon />
-            <span className="recenter-label">Recenter</span>
-          </button>
-        </div>
 
         {liveInfo && liveInfo.available && (
           <div className="live-race-card">
@@ -336,16 +255,6 @@ export default function CircuitDetailView({
               )}
             </div>
           )}
-
-        <div id="share-fallback" className="share-fallback" hidden={!fallbackUrl}>
-          <label htmlFor="share-url" className="sr-only">
-            Link to this circuit
-          </label>
-          <input ref={fallbackInputRef} id="share-url" type="text" readOnly value={fallbackUrl} />
-          <p id="share-hint">
-            Clipboard blocked. The link is selected, press {isMacPlatform ? '⌘C' : 'Ctrl+C'}.
-          </p>
-        </div>
 
         <p className="kbd-hint">
           <kbd>←</kbd> <kbd>→</kbd> step through circuits · <kbd>Esc</kbd> back to the globe

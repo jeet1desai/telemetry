@@ -21,7 +21,7 @@ import {
   loadTelemetrySessions,
   normalize,
 } from '../utils/data.js';
-import { isLiveSessionActive, matchLiveCircuit } from '../utils/live.js';
+import { isLiveRaceSession, isLiveSessionActive, matchLiveCircuit } from '../utils/live.js';
 import { LS_HINT, lsGet, lsSet } from '../utils/storage.js';
 
 export default function ExplorePage() {
@@ -78,6 +78,7 @@ export default function ExplorePage() {
   const { state: liveState, conn: liveConn, feedStatus: liveFeedStatus } = useLiveTiming();
   const [liveMapActive, setLiveMapActive] = useState(false);
   const [liveHudCollapsed, setLiveHudCollapsed] = useState(false);
+  const [telemetryHudCollapsed, setTelemetryHudCollapsed] = useState(false);
   const [liveTrackProfile, setLiveTrackProfile] = useState(null);
   const [liveFocusedNum, setLiveFocusedNum] = useState(null);
   const autoLiveRef = useRef(false);
@@ -107,8 +108,9 @@ export default function ExplorePage() {
     ? Object.keys(liveState.TimingData.Lines).length
     : 0;
   const isLiveFeedActive = isLiveSessionActive(liveState);
+  const isLiveRaceNow = isLiveFeedActive && isLiveRaceSession(liveState);
   const isSelectedCircuitLive = Boolean(
-    selected && liveCircuit && selected.id === liveCircuit.id && isLiveFeedActive
+    selected && liveCircuit && selected.id === liveCircuit.id && isLiveRaceNow
   );
 
   /** Load all race laps (Lap 1 through Checkered Flag) aligned onto the 3D circuit. */
@@ -116,6 +118,7 @@ export default function ExplorePage() {
     const circuitId = circuitObj && circuitObj.id;
     if (!circuitId || !sessionKey) return;
     const token = ++gridStreamRef.current;
+    setTelemetryHudCollapsed(false);
 
     setTelemetryState((prev) => ({
       ...prev,
@@ -379,6 +382,7 @@ export default function ExplorePage() {
   const handleCloseTelemetry = useCallback(() => {
     gridStreamRef.current += 1;
     setActiveTelemetry(null);
+    setTelemetryHudCollapsed(false);
     setTelemetryState((prev) => ({ ...prev, loadingGrid: false }));
     if (mapRef.current && mapRef.current.setFollowCam) {
       mapRef.current.setFollowCam(false, null);
@@ -517,6 +521,7 @@ export default function ExplorePage() {
   const deselectCircuit = useCallback(() => {
     const lng = mapRef.current ? mapRef.current.getCenterLng() : 14;
     setLiveMapActive(false);
+    setTelemetryHudCollapsed(false);
     setSelectedId(null);
     setBrowsing(false);
     setView('list');
@@ -604,20 +609,28 @@ export default function ExplorePage() {
     showToast,
   ]);
 
-  // Auto-open live race on 3D map when ?live=1 is present
+  // Auto-open live race on 3D map when ?live=1 is present (skip Practice, Qualifying, and ended sessions)
   useEffect(() => {
     if (searchParams.get('live') !== '1' || autoLiveRef.current) return;
-    if (!circuits.length || !liveDriversCount) return;
+    if (!circuits.length || !isLiveRaceNow) return;
 
     const targetCircuit = selected || liveCircuit;
     if (!targetCircuit) return;
     autoLiveRef.current = true;
 
-    if (!selected || selected.id !== targetCircuit.id) {
+    if (!selectedId || selectedId !== targetCircuit.id) {
       selectCircuit(targetCircuit, { fly: true });
     }
     setLiveMapActive(true);
-  }, [searchParams, circuits.length, liveDriversCount, selected, liveCircuit, selectCircuit]);
+  }, [
+    searchParams,
+    circuits.length,
+    isLiveRaceNow,
+    selected,
+    selectedId,
+    liveCircuit,
+    selectCircuit,
+  ]);
 
   // Body classes + mobile --sheet-h CSS var
   useEffect(() => {
@@ -792,7 +805,9 @@ export default function ExplorePage() {
         speedTrack={activeTelemetry ? activeTelemetry.speedTrack : null}
         circuit3dActive={Boolean(selected || activeTelemetry || isLiveView)}
         autoPitch3d={Boolean(activeTelemetry || isLiveView)}
-        telemetryActive={Boolean(activeTelemetry || (isLiveView && !liveHudCollapsed))}
+        telemetryActive={Boolean(
+          (activeTelemetry && !telemetryHudCollapsed) || (isLiveView && !liveHudCollapsed)
+        )}
         selected={selected}
         hoveredId={hoveredId}
         view={view}
@@ -947,8 +962,6 @@ export default function ExplorePage() {
             }
           }}
           onStep={stepCircuit}
-          onRecenter={() => selected && mapRef.current && mapRef.current.flyToCircuit(selected)}
-          onAnnounce={announce}
         />
       </aside>
 
@@ -979,6 +992,8 @@ export default function ExplorePage() {
             focusedDriverNumber={focusedDriverNumber}
             onFocusDriver={setFocusedDriverNumber}
             mapRef={mapRef}
+            collapsed={telemetryHudCollapsed}
+            onToggleCollapsed={() => setTelemetryHudCollapsed((v) => !v)}
             onClose={handleCloseTelemetry}
           />
         )

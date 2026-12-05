@@ -4,6 +4,7 @@
 import { useEffect } from 'react';
 import { teamNameToConstructorId } from '../utils/live.js';
 import { ConstructorMark } from './CountryFlag.jsx';
+import { PauseIcon, PlayIcon } from './Icons.jsx';
 
 const LED_COUNT = 15;
 
@@ -71,97 +72,111 @@ export default function DriverOnboardOverlay({
     >
       <div className="onboard-visor-vignette" aria-hidden="true" />
 
-      {/* Top Interactive Onboard Control Bar */}
-      <div className="onboard-topbar glass">
-        <div className="onboard-drv-cluster">
-          {onSwitchDriver && (
-            <button
-              type="button"
-              className="onboard-step"
-              onClick={() => onSwitchDriver(-1)}
-              title="Previous driver onboard"
-              aria-label="Previous driver onboard"
-            >
-              ‹
-            </button>
-          )}
-          <span className="onboard-pos">P{position}</span>
-          <ConstructorMark
-            constructorId={cid}
-            constructorName={driver.teamName}
-            teamColor={teamColor}
-          />
-          <strong className="onboard-tla">{driver.acronym || driver.tla}</strong>
-          <span className="onboard-fullname hide-sm">
-            {driver.lastName || driver.fullName || driver.name}
-          </span>
-          {onSwitchDriver && (
-            <button
-              type="button"
-              className="onboard-step"
-              onClick={() => onSwitchDriver(1)}
-              title="Next driver onboard"
-              aria-label="Next driver onboard"
-            >
-              ›
-            </button>
-          )}
-        </div>
+      {/* Top Interactive Onboard Control Bar & Top-Anchored Race Control Callout */}
+      <div className="onboard-top-cluster">
+        <div className="onboard-topbar glass">
+          <div className="onboard-drv-cluster">
+            {onSwitchDriver && (
+              <button
+                type="button"
+                className="onboard-step"
+                onClick={() => onSwitchDriver(-1)}
+                title="Previous driver onboard"
+                aria-label="Previous driver onboard"
+              >
+                ‹
+              </button>
+            )}
+            <span className="onboard-pos">P{position}</span>
+            <ConstructorMark
+              constructorId={cid}
+              constructorName={driver.teamName}
+              teamColor={teamColor}
+            />
+            <strong className="onboard-tla">{driver.acronym || driver.tla}</strong>
+            <span className="onboard-fullname hide-sm">
+              {driver.lastName || driver.fullName || driver.name}
+            </span>
+            {onSwitchDriver && (
+              <button
+                type="button"
+                className="onboard-step"
+                onClick={() => onSwitchDriver(1)}
+                title="Next driver onboard"
+                aria-label="Next driver onboard"
+              >
+                ›
+              </button>
+            )}
+          </div>
 
-        <div className="onboard-session-meta">
-          <span className="onboard-lap-pill">{lapLabel}</span>
-          {clockLabel && <span className="onboard-clock hide-sm">{clockLabel}</span>}
-        </div>
+          <div className="onboard-session-meta">
+            <span className="onboard-lap-pill">{lapLabel}</span>
+            {clockLabel && <span className="onboard-clock hide-sm">{clockLabel}</span>}
+          </div>
 
-        <div className="onboard-actions">
-          {onJumpLap && (
-            <>
+          <div className="onboard-actions">
+            {onJumpLap && (
+              <>
+                <button
+                  type="button"
+                  className="onboard-btn"
+                  onClick={() => onJumpLap(-1)}
+                  title="Previous lap"
+                >
+                  −1L
+                </button>
+                <button
+                  type="button"
+                  className="onboard-btn"
+                  onClick={() => onJumpLap(1)}
+                  title="Next lap"
+                >
+                  +1L
+                </button>
+              </>
+            )}
+            {onCycleSpeed && (
               <button
                 type="button"
                 className="onboard-btn"
-                onClick={() => onJumpLap(-1)}
-                title="Previous lap"
+                onClick={onCycleSpeed}
+                title="Playback speed multiplier"
               >
-                −1L
+                {playbackRate}×
               </button>
+            )}
+            {onTogglePlay && (
               <button
                 type="button"
-                className="onboard-btn"
-                onClick={() => onJumpLap(1)}
-                title="Next lap"
+                className="onboard-btn is-play"
+                onClick={onTogglePlay}
+                aria-label={playing ? 'Pause' : 'Play'}
+                title={playing ? 'Pause' : 'Play'}
               >
-                +1L
+                {playing ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
               </button>
-            </>
-          )}
-          {onCycleSpeed && (
+            )}
             <button
               type="button"
-              className="onboard-btn"
-              onClick={onCycleSpeed}
-              title="Playback speed multiplier"
+              className="onboard-btn is-exit"
+              onClick={onExit}
+              aria-label="Exit Onboard POV"
+              title="Exit Onboard POV"
             >
-              {playbackRate}×
+              ×
             </button>
-          )}
-          {onTogglePlay && (
-            <button type="button" className="onboard-btn" onClick={onTogglePlay}>
-              {playing ? 'Pause' : 'Play'}
-            </button>
-          )}
-          <button type="button" className="onboard-btn is-exit" onClick={onExit}>
-            Exit POV
-          </button>
+          </div>
         </div>
+
+        {/* Live Overtake / Race Director Event Callout (kept at top away from center car) */}
+        {raceAlert && (
+          <div className="onboard-alert glass" role="status">
+            <span className="onboard-alert-tag">{raceAlert.type}</span>
+            <span>{raceAlert.text}</span>
+          </div>
+        )}
       </div>
-
-      {/* Live Overtake / Race Director Event Callout */}
-      {raceAlert && (
-        <div className="onboard-alert glass" role="status">
-          <span className="onboard-alert-tag">{raceAlert.type}</span>
-          <span>{raceAlert.text}</span>
-        </div>
-      )}
 
       {/* Bottom Carbon F1 Halo Pillar & Digital Steering Cluster */}
       <div className="onboard-halo-wrap" aria-hidden="true">

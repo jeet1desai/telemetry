@@ -263,6 +263,22 @@ export function isLiveSessionEnded(state) {
   );
 }
 
+/** Return true only when SignalR SessionInfo represents a Race or Sprint (not Practice or Qualifying). */
+export function isLiveRaceSession(state) {
+  const type = String(state?.SessionInfo?.Type || '').toLowerCase();
+  const name = String(state?.SessionInfo?.Name || '').toLowerCase();
+  const sessionPart = Number(state?.TimingData?.SessionPart) || 0;
+  if (
+    sessionPart > 0 ||
+    type.includes('practice') ||
+    type.includes('qualifying') ||
+    /\bpractice\b|\bfp[123]\b|\bqualifying\b|\bquali\b|\bshootout\b/.test(name)
+  ) {
+    return false;
+  }
+  return type.includes('race') || /\brace\b|\bsprint\b/.test(name);
+}
+
 /** Return true only while an active live session has driver lines on track (not ended). */
 export function isLiveSessionActive(state) {
   if (!state || isLiveSessionEnded(state)) return false;

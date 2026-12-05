@@ -4,12 +4,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DashboardTopBar from '../components/DashboardTopBar.jsx';
-import { GlobeIcon, RetryIcon } from '../components/Icons.jsx';
+import { GlobeIcon } from '../components/Icons.jsx';
 import { useCircuits } from '../context/CircuitsContext.jsx';
 import { useLiveTiming } from '../hooks/useLiveTiming.js';
 import {
   asList,
   buildLiveRows,
+  isLiveRaceSession,
+  isLiveSessionActive,
   isLiveSessionEnded,
   matchLiveCircuit,
   segmentTone,
@@ -166,9 +168,8 @@ function TireCell({ r }) {
 
 export default function LivePage() {
   const { circuits } = useCircuits();
-  const { state, conn, feedStatus, url, reconnect } = useLiveTiming();
+  const { state, conn, feedStatus } = useLiveTiming();
   const [tab, setTab] = useState('lap');
-  const [reconnecting, setReconnecting] = useState(false);
 
   useEffect(() => {
     document.title = 'Live Timing · Apex';
@@ -187,6 +188,7 @@ export default function LivePage() {
   const isQuali = sessionType.toLowerCase().includes('qualifying') || sessionPart > 0;
   const sessState = state.SessionStatus?.Status || info?.SessionStatus || '';
   const isEnded = isLiveSessionEnded(state);
+  const showLive3dBtn = isLiveSessionActive(state) && isLiveRaceSession(state);
   const messages = asList(state.RaceControlMessages?.Messages).slice().reverse().slice(0, 14);
 
   const tabs = isQuali
@@ -209,9 +211,9 @@ export default function LivePage() {
     conn === 'open'
       ? feedStatus === 'connected'
         ? isStreamLive
-          ? 'F1 SignalR · Live'
-          : `F1 SignalR · ${sessState || 'Connected'}`
-        : `F1 SignalR · ${feedStatus}`
+          ? 'Live'
+          : sessState || 'Connected'
+        : feedStatus
       : conn === 'connecting'
         ? 'Connecting'
         : 'Reconnecting';
@@ -220,15 +222,6 @@ export default function LivePage() {
     conn === 'open' && !feedStatus.startsWith('error') && feedStatus !== 'reconnecting'
       ? '#00ffa3'
       : '#f2c94c';
-
-  const handleReconnect = async () => {
-    setReconnecting(true);
-    try {
-      await reconnect();
-    } finally {
-      setReconnecting(false);
-    }
-  };
 
   return (
     <div className="page-shell dash-shell">
@@ -307,21 +300,14 @@ export default function LivePage() {
             ))}
           </div>
 
-          <div className="live-tabs-actions">
-            <Link to={liveMapTo} className="btn btn-primary btn-sm live-3d-btn">
-              <GlobeIcon size={14} />
-              <span>{isEnded ? 'View 3D Circuit Map' : 'Watch Live on 3D Map'}</span>
-            </Link>
-            <button
-              type="button"
-              className="pill-btn live-reconnect-btn"
-              disabled={reconnecting}
-              onClick={handleReconnect}
-            >
-              <RetryIcon size={14} />
-              <span>Refresh Feed</span>
-            </button>
-          </div>
+          {showLive3dBtn && (
+            <div className="live-tabs-actions">
+              <Link to={liveMapTo} className="btn btn-primary btn-sm live-3d-btn">
+                <GlobeIcon size={14} />
+                <span>Watch Live on 3D Map</span>
+              </Link>
+            </div>
+          )}
         </section>
 
         {rows.length === 0 ? (
@@ -337,7 +323,7 @@ export default function LivePage() {
                 </p>
               </>
             ) : (
-              <p>Connecting to Apex live stream ({url || '/ws/live'})…</p>
+              <p>Connecting…</p>
             )}
           </div>
         ) : (
@@ -522,8 +508,9 @@ export default function LivePage() {
 
               <p className="live-legend">
                 <span className="dash-purple">Purple</span> = overall fastest ·{' '}
-                <span className="live-pb">Green</span> = personal best · Yellow = sector set · Red
-                segments = pit lane
+                <span className="live-pb">Green</span> = personal best ·{' '}
+                <span className="live-yellow">Yellow</span> = sector set ·{' '}
+                <span className="live-pit">Red</span> segments = pit lane
               </p>
             </article>
 

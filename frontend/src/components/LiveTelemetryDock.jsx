@@ -3,7 +3,6 @@
 // ==============================
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useSync } from '../context/SyncContext.jsx';
 import { sampleTelemetryAtProgress } from '../utils/data.js';
 import DriverOnboardOverlay from './DriverOnboardOverlay.jsx';
 import LiveBroadcastBanner from './LiveBroadcastBanner.jsx';
@@ -132,8 +131,7 @@ export default function LiveTelemetryDock({
   onToggleCollapsed,
   onClose,
 }) {
-  const { syncing: syncAllRunning, syncResult: syncAllRes, runFullSync } = useSync();
-  const [followCam, setFollowCam] = useState(true);
+  const [followCam, setFollowCam] = useState(() => !isLiveSessionEnded(liveState) && !collapsed);
   const [onboardPov, setOnboardPov] = useState(false);
   const [sampleByNum, setSampleByNum] = useState({});
 
@@ -170,9 +168,10 @@ export default function LiveTelemetryDock({
   // Release Follow 3D & Onboard POV framing cleanly when session ends or HUD is hidden
   useEffect(() => {
     if (!isSessionEnded && !collapsed) return;
+    const wasTracking = followRef.current || onboardRef.current;
     setFollowCam(false);
     setOnboardPov(false);
-    if (mapRef.current && mapRef.current.setFollowCam) {
+    if (wasTracking && mapRef.current && mapRef.current.setFollowCam) {
       mapRef.current.setFollowCam(false, null);
     }
   }, [isSessionEnded, collapsed, mapRef]);
@@ -483,9 +482,9 @@ export default function LiveTelemetryDock({
     conn === 'open'
       ? feedStatus === 'connected'
         ? isSessionLive
-          ? 'LIVE · F1 SIGNALR'
-          : `SIGNALR · ${sessState || 'CONNECTED'}`
-        : `SIGNALR · ${feedStatus.toUpperCase()}`
+          ? 'LIVE'
+          : (sessState || 'CONNECTED').toUpperCase()
+        : feedStatus.toUpperCase()
       : 'CONNECTING…';
 
   const bannerNode = fullscreen ? (
@@ -547,22 +546,6 @@ export default function LiveTelemetryDock({
 
           <span className="live-hud-sep" aria-hidden="true" />
 
-          <button type="button" className="live-hud-btn is-primary" onClick={onToggleCollapsed}>
-            Show HUD
-          </button>
-
-          {isSessionEnded && (
-            <button
-              type="button"
-              className={`live-hud-btn${syncAllRes?.ok ? ' is-accent' : ''}`}
-              disabled={syncAllRunning}
-              onClick={runFullSync}
-              title="Sync finished race results, standings, FIA docs & news into PostgreSQL"
-            >
-              {syncAllRunning ? 'Syncing…' : syncAllRes?.ok ? 'Synced ✓' : 'Sync DB'}
-            </button>
-          )}
-
           <Link to="/dashboard/live" className="live-hud-btn">
             Timing
           </Link>
@@ -570,9 +553,9 @@ export default function LiveTelemetryDock({
           <button
             type="button"
             className="live-hud-close"
-            onClick={onClose}
-            aria-label="Exit live race overlay"
-            title="Exit Live Map"
+            onClick={onToggleCollapsed || onClose}
+            aria-label={onToggleCollapsed ? 'Show HUD' : 'Exit live race overlay'}
+            title={onToggleCollapsed ? 'Show HUD' : 'Exit Live Map'}
           >
             ×
           </button>
@@ -639,38 +622,20 @@ export default function LiveTelemetryDock({
               </>
             )}
 
-            {isSessionEnded && (
-              <button
-                type="button"
-                className={`td-btn${syncAllRes?.ok ? ' is-active' : ''}`}
-                disabled={syncAllRunning}
-                onClick={runFullSync}
-                title="Sync finished race results, standings, FIA docs, news & telemetry into DB"
-              >
-                {syncAllRunning ? 'Syncing…' : syncAllRes?.ok ? 'Synced DB ✓' : 'Sync All DB'}
-              </button>
-            )}
-
             <Link to="/dashboard/live" className="td-btn">
               Timing Tower
             </Link>
 
-            {onToggleCollapsed && (
-              <button
-                type="button"
-                className="td-btn"
-                onClick={onToggleCollapsed}
-                title="Minimize live HUD to see unobstructed full-screen 3D track"
-              >
-                Hide HUD
-              </button>
-            )}
-
             <button
               type="button"
               className="td-close"
-              onClick={onClose}
-              aria-label="Close live race overlay"
+              onClick={onToggleCollapsed || onClose}
+              aria-label={onToggleCollapsed ? 'Hide HUD' : 'Close live race overlay'}
+              title={
+                onToggleCollapsed
+                  ? 'Hide HUD to view unobstructed 3D track'
+                  : 'Close live race overlay'
+              }
             >
               ×
             </button>

@@ -2213,6 +2213,11 @@ mark {
   color: var(--on-accent);
   border-color: var(--accent);
 }
+.td-play {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
 .td-close {
   width: 28px;
   height: 28px;
@@ -2457,6 +2462,11 @@ mark {
   }
   .td-chart-wrap {
     height: 42px;
+  }
+  .live-hud-pill.is-replay {
+    left: 50%;
+    top: 72px;
+    bottom: auto;
   }
 }
 
@@ -3639,11 +3649,6 @@ mark {
   background: var(--accent);
   color: var(--on-accent);
 }
-.live-reconnect-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .live-gap-stack {
   display: flex;
   flex-direction: column;
@@ -3784,6 +3789,14 @@ mark {
 }
 .live-pb {
   color: #00ffa3;
+  font-weight: 600;
+}
+.live-yellow {
+  color: #f2c94c;
+  font-weight: 600;
+}
+.live-pit {
+  color: #ff5d7a;
   font-weight: 600;
 }
 
@@ -4898,6 +4911,9 @@ a.td-btn {
   gap: 5px;
   white-space: nowrap;
 }
+.live-hud-pill.is-replay {
+  left: calc(50% + (var(--gap) + var(--panel-w)) / 2);
+}
 .live-hud-status {
   display: inline-flex;
   align-items: center;
@@ -5583,6 +5599,15 @@ body.is-onboard #hint {
     radial-gradient(ellipse 85% 68% at 50% 46%, transparent 56%, #05070c99 100%),
     linear-gradient(180deg, #05070cc4 0%, transparent 18%, transparent 72%, #05070ce6 100%);
 }
+.onboard-top-cluster {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+}
 .onboard-topbar {
   position: relative;
   z-index: 2;
@@ -5683,26 +5708,40 @@ body.is-onboard #hint {
   background: #ffffff1a;
   color: #ffffff;
 }
+.onboard-btn.is-play {
+  width: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .onboard-btn.is-exit {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 700;
+  width: 28px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
 }
 .onboard-btn.is-exit:hover {
-  filter: brightness(1.06);
+  background: #ff4d4f2e;
+  border-color: #ff4d4f55;
+  color: #fca5a5;
 }
 .onboard-alert {
   position: relative;
   z-index: 2;
-  padding: 7px 14px;
+  padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid #ffffff22;
   background: #0c1018eb;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font: 600 12px/1 var(--font-sans);
+  max-width: min(680px, calc(100vw - 28px));
+  font: 600 11.5px/1.25 var(--font-sans);
   color: #ffffff;
   box-shadow: 0 12px 30px #00000090;
   animation: navMenuDrop 150ms ease-out;

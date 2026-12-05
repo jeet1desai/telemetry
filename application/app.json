@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "APEX F1",
+    "slug": "apex-f1",
+    "scheme": "apexf1",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#07090d",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#07090d"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.apex.f1"
+    },
+    "android": {
+      "package": "com.apex.f1",
+      "adaptiveIcon": {
+        "backgroundColor": "#07090d",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

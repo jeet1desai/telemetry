@@ -10,6 +10,7 @@ import {
   timeAtProgress,
 } from '../utils/data.js';
 import DriverOnboardOverlay from './DriverOnboardOverlay.jsx';
+import { PauseIcon, PlayIcon } from './Icons.jsx';
 
 const COMPOUND_META = {
   SOFT: ['S', '#ff4d4d'],
@@ -115,6 +116,8 @@ export default function TelemetryDock({
   focusedDriverNumber,
   onFocusDriver,
   mapRef,
+  collapsed = false,
+  onToggleCollapsed,
   onClose,
 }) {
   const {
@@ -147,6 +150,8 @@ export default function TelemetryDock({
   followRef.current = followCam;
   const onboardRef = useRef(onboardPov);
   onboardRef.current = onboardPov;
+  const collapsedRef = useRef(collapsed);
+  collapsedRef.current = collapsed;
   const rateRef = useRef(playbackRate);
   rateRef.current = playbackRate;
   const prevLeaderNumRef = useRef(null);
@@ -310,7 +315,7 @@ export default function TelemetryDock({
       if (mapRef.current && mapRef.current.updateTelemetryCars) {
         mapRef.current.updateTelemetryCars(
           features,
-          followRef.current || onboardRef.current ? followTarget : null
+          (followRef.current || onboardRef.current) && !collapsedRef.current ? followTarget : null
         );
       }
     },
@@ -397,6 +402,17 @@ export default function TelemetryDock({
     const next = liveOrder[(baseIdx + delta + liveOrder.length) % liveOrder.length];
     if (next) onFocusDriver(next.driverNumber);
   };
+
+  // Release Follow 3D & Onboard POV framing cleanly when HUD is collapsed
+  useEffect(() => {
+    if (!collapsed) return;
+    const wasTracking = followRef.current || onboardRef.current;
+    setFollowCam(false);
+    setOnboardPov(false);
+    if (wasTracking && mapRef.current && mapRef.current.setFollowCam) {
+      mapRef.current.setFollowCam(false, null);
+    }
+  }, [collapsed, mapRef]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -541,7 +557,7 @@ export default function TelemetryDock({
     return { tla: entry.acronym, gap: isAhead ? `-${str}` : `+${str}` };
   };
 
-  if (onboardPov && focusedDriver) {
+  if (!collapsed && onboardPov && focusedDriver) {
     return (
       <DriverOnboardOverlay
         driver={focusedDriver}
@@ -572,6 +588,46 @@ export default function TelemetryDock({
         onSwitchDriver={handleSwitchDriver}
         onExit={handleToggleOnboard}
       />
+    );
+  }
+
+  if (collapsed) {
+    return (
+      <div
+        className="live-hud-pill is-replay glass"
+        role="region"
+        aria-label="Race replay minimal controls"
+      >
+        <div className="live-hud-status">
+          <span>
+            {isRace
+              ? `LAP ${leaderLap} / ${totalLaps} · ${formatRaceClock(currentTime)}`
+              : `${currentTime.toFixed(1)}s`}
+          </span>
+        </div>
+
+        <span className="live-hud-sep" aria-hidden="true" />
+
+        <button
+          type="button"
+          className="live-hud-close"
+          onClick={() => setPlaying((p) => !p)}
+          aria-label={playing ? 'Pause replay' : 'Play replay'}
+          title={playing ? 'Pause replay' : 'Play replay'}
+        >
+          {playing ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
+        </button>
+
+        <button
+          type="button"
+          className="live-hud-close"
+          onClick={onToggleCollapsed || onClose}
+          aria-label={onToggleCollapsed ? 'Show HUD' : 'Close telemetry overlay'}
+          title={onToggleCollapsed ? 'Show HUD' : 'Close telemetry overlay'}
+        >
+          ×
+        </button>
+      </div>
     );
   }
 
@@ -631,8 +687,9 @@ export default function TelemetryDock({
             className="td-btn td-play"
             onClick={() => setPlaying((p) => !p)}
             aria-label={playing ? 'Pause replay' : 'Play replay'}
+            title={playing ? 'Pause replay' : 'Play replay'}
           >
-            {playing ? 'Pause' : 'Play'}
+            {playing ? <PauseIcon /> : <PlayIcon />}
           </button>
 
           <button
@@ -657,8 +714,13 @@ export default function TelemetryDock({
           <button
             type="button"
             className="td-close"
-            onClick={onClose}
-            aria-label="Close telemetry overlay"
+            onClick={onToggleCollapsed || onClose}
+            aria-label={onToggleCollapsed ? 'Hide HUD' : 'Close telemetry overlay'}
+            title={
+              onToggleCollapsed
+                ? 'Hide HUD to view unobstructed 3D track'
+                : 'Close telemetry overlay'
+            }
           >
             ×
           </button>

@@ -357,7 +357,7 @@ const GlobeMap = forwardRef(function GlobeMap(
     const map = mapRef.current;
     const inner = getInnerPadding();
     if (!map || !inner) return null;
-    const cam = map.cameraForBounds(bbox, { padding: inner, maxZoom });
+    const cam = map.cameraForBounds(bbox, { padding: inner, maxZoom, absolutePadding: true });
     return cam ? { center: cam.center, zoom: cam.zoom, padding: inner } : null;
   };
 
@@ -754,9 +754,9 @@ const GlobeMap = forwardRef(function GlobeMap(
         };
       };
 
-      // If globe fly-in is still far out, issue a single smooth easeTo instead of snapping
-      if (curZoom < 12.5) {
-        if (now >= fst.transitionUntil) {
+      // If globe fly-in is still far out, let an active flyTo finish or launch one smoothly
+      if (curZoom < 11.5) {
+        if (!map.isMoving() && now >= fst.transitionUntil) {
           const b = isOnboard
             ? Number.isFinite(followTarget.heading)
               ? followTarget.heading
@@ -765,13 +765,13 @@ const GlobeMap = forwardRef(function GlobeMap(
           if (isOnboard) onboardBearingRef.current = b;
           const pose = computeTargetPose(0.05);
           applyPaddingIfChanged(pose.padding);
-          fst.transitionUntil = now + 660;
-          map.easeTo({
+          fst.transitionUntil = now + 1850;
+          map.flyTo({
             center: pose.center,
             zoom: isOnboard ? 17.5 : 15.6,
             pitch: isOnboard ? 70 : 50,
             bearing: b,
-            duration: 650,
+            duration: 1800,
           });
         }
         if (!map.isMoving()) drawCarsCanvas();
@@ -868,6 +868,12 @@ const GlobeMap = forwardRef(function GlobeMap(
       } else {
         fst.transitionUntil = 0;
         const c = latestRef.current.selected;
+        if (map.getZoom() < 11.5) {
+          if (c && !map.isMoving()) {
+            flyToCircuit(c);
+          }
+          return;
+        }
         const bounded = c && c.bbox && cameraForBounds(c.bbox, 16.5);
         const pad = (bounded && bounded.padding) || getInnerPadding() || getMapPadding();
         applyPaddingIfChanged(pad);

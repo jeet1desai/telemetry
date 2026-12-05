@@ -39,6 +39,7 @@ export function CircuitsProvider({ children }) {
   outlinesRef.current = outlines;
   const seasonDetailsRef = useRef(seasonDetails);
   seasonDetailsRef.current = seasonDetails;
+  const seasonsRetryRef = useRef(0);
 
   const setSort = useCallback((nextSort) => {
     const valid = nextSort === 'circuit' ? 'circuit' : 'city';
@@ -74,12 +75,21 @@ export function CircuitsProvider({ children }) {
     }
   }, []);
 
-  const fetchSeasons = useCallback(async () => {
+  const fetchSeasons = useCallback(async (attempt = 0) => {
+    clearTimeout(seasonsRetryRef.current);
     try {
       const rows = await loadSeasons();
-      setSeasons(rows);
+      if (Array.isArray(rows) && rows.length > 0) {
+        setSeasons(rows);
+        return;
+      }
+      throw new Error('Empty seasons list');
     } catch (err) {
       console.warn('Failed to load championship seasons:', err);
+      if (attempt < 4) {
+        const delayMs = [1500, 3000, 5000, 8000][attempt] || 8000;
+        seasonsRetryRef.current = setTimeout(() => fetchSeasons(attempt + 1), delayMs);
+      }
     }
   }, []);
 
@@ -110,6 +120,7 @@ export function CircuitsProvider({ children }) {
     fetchLocations();
     fetchOutlines();
     fetchSeasons();
+    return () => clearTimeout(seasonsRetryRef.current);
   }, [fetchLocations, fetchOutlines, fetchSeasons]);
 
   // Clear cached season rosters & reload seasons when a full post-race DB sync completes
@@ -148,7 +159,7 @@ export function CircuitsProvider({ children }) {
       outlinesError,
       retryLocations: fetchLocations,
       retryOutlines: fetchOutlines,
-      retrySeasons: fetchSeasons,
+      retrySeasons: () => fetchSeasons(0),
       ensureSeasonLoaded,
     }),
     [
