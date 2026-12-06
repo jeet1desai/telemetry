@@ -49,7 +49,7 @@ app.use((req, res, next) => {
 
 app.use(
   cors({
-    origin: config.corsOrigin,
+    origin: config.isProd ? config.corsOrigin : true,
   })
 );
 app.use(express.json({ limit: '1mb' }));

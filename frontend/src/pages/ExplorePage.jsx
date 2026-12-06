@@ -791,6 +791,7 @@ export default function ExplorePage() {
   };
 
   const isDetail = view === 'detail';
+  const isEmbed = searchParams.get('embed') === '1';
   const isLiveView = Boolean(liveMapActive && isDetail);
   const activeOption =
     activeIndex >= 0 && filtered[activeIndex] ? `opt-${filtered[activeIndex].id}` : undefined;
@@ -804,35 +805,38 @@ export default function ExplorePage() {
         outlines={activeOutlines}
         speedTrack={activeTelemetry ? activeTelemetry.speedTrack : null}
         circuit3dActive={Boolean(selected || activeTelemetry || isLiveView)}
-        autoPitch3d={Boolean(activeTelemetry || isLiveView)}
+        autoPitch3d={Boolean(activeTelemetry || isLiveView || isEmbed)}
         telemetryActive={Boolean(
           (activeTelemetry && !telemetryHudCollapsed) || (isLiveView && !liveHudCollapsed)
         )}
+        embedMode={isEmbed}
         selected={selected}
         hoveredId={hoveredId}
         view={view}
-        panelRef={panelRef}
+        panelRef={isEmbed ? undefined : panelRef}
         onSelectCircuit={(c) => selectCircuit(c)}
         onHoverCircuit={setHoveredId}
         onInteract={dismissHint}
       />
 
-      <BrandHeader
-        count={
-          selectedSeason !== 'all'
-            ? seasonDetail
-              ? seasonDetail.circuitCount
-              : activeCircuits.length
-            : circuits.length
-        }
-        season={selectedSeason !== 'all' ? selectedSeason : null}
-        hidden={isLiveView}
-      />
+      {!isEmbed && (
+        <BrandHeader
+          count={
+            selectedSeason !== 'all'
+              ? seasonDetail
+                ? seasonDetail.circuitCount
+                : activeCircuits.length
+              : circuits.length
+          }
+          season={selectedSeason !== 'all' ? selectedSeason : null}
+          hidden={isLiveView}
+        />
+      )}
 
       <aside
         ref={panelRef}
         id="panel"
-        hidden={isLiveView}
+        hidden={isLiveView || isEmbed}
         className={`panel glass${sheetExpanded && !isDetail ? ' is-expanded' : ''}${
           sheetMinimized && isDetail ? ' is-minimized' : ''
         }`}
@@ -965,7 +969,7 @@ export default function ExplorePage() {
         />
       </aside>
 
-      {isLiveView && liveTrackProfile?.samples?.length > 0 ? (
+      {isEmbed ? null : isLiveView && liveTrackProfile?.samples?.length > 0 ? (
         <LiveTelemetryDock
           liveState={liveState}
           conn={liveConn}
@@ -1007,7 +1011,7 @@ export default function ExplorePage() {
         />
       )}
 
-      {!isLiveView && (
+      {!isLiveView && !isEmbed && (
         <button
           id="search-btn"
           className="search-btn glass"
@@ -1022,7 +1026,7 @@ export default function ExplorePage() {
       <div
         id="hint"
         className={`hint${hintState === 'hiding' ? ' is-hiding' : ''}`}
-        hidden={hintState === 'hidden' || isLiveView}
+        hidden={hintState === 'hidden' || isLiveView || isEmbed}
       >
         <span className="long">
           Drag to spin <span aria-hidden="true">·</span> Scroll to zoom{' '}

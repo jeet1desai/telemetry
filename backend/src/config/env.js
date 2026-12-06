@@ -68,7 +68,7 @@ function resolveDbSsl(host, urlSslMode, isProd) {
 }
 
 function parseCorsOrigin(rawOrigin) {
-  const value = (rawOrigin || 'http://localhost:3000').trim();
+  const value = (rawOrigin || 'http://localhost:3000, http://localhost:8081').trim();
   if (value === '*') return '*';
   const origins = value
     .split(',')

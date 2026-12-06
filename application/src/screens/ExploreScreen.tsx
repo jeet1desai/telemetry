@@ -17,10 +17,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CountryFlag } from '../components/CountryFlag';
-import { GlassCard, PillButton, StatusState } from '../components/Primitives';
+import { AppHeader, GlassCard, PillButton, StatusState } from '../components/Primitives';
 import { TelemetryReplayPanel } from '../components/TelemetryReplayPanel';
 import { RenderedCar, TrackMapCanvas } from '../components/TrackMapCanvas';
-import { CircuitSortKey, filterCircuits, useCircuits } from '../context/CircuitsContext';
+import { filterCircuits, useCircuits } from '../context/CircuitsContext';
 import { useConfig } from '../context/ConfigContext';
 import { useLiveTiming } from '../hooks/useLiveTiming';
 import { COLORS, RADIUS, SPACING } from '../theme/tokens';
@@ -56,13 +56,27 @@ const FALLBACK_COLORS = [
   '#64C4FF',
 ];
 
-const SORT_LABELS: Record<CircuitSortKey, string> = {
-  city: 'City A–Z',
-  circuit: 'Circuit A–Z',
-  length: 'Length',
-  altitude: 'Altitude',
-  firstgp: 'First GP',
-};
+const FEATURED_SLUGS = [
+  'silverstone',
+  'monaco',
+  'monza',
+  'suzuka',
+  'spa-francorchamps',
+  'las-vegas',
+  'interlagos',
+  'yas-marina',
+  'austin',
+  'melbourne',
+];
+
+function sessionAccent(name: string): { label: string; color: string } {
+  const lower = name.toLowerCase();
+  if (lower.includes('sprint')) return { label: 'SPRINT', color: COLORS.amber };
+  if (lower.includes('race')) return { label: 'RACE', color: COLORS.accent };
+  if (lower.includes('qualifying') || lower.includes('shootout'))
+    return { label: 'QUALI', color: COLORS.blue };
+  return { label: 'PRACTICE', color: COLORS.text3 };
+}
 
 export function ExploreScreen() {
   const insets = useSafeAreaInsets();
@@ -74,8 +88,6 @@ export function ExploreScreen() {
     seasonDetails,
     byId,
     bySlug,
-    sort,
-    setSort,
     loadingLocations,
     locationsError,
     retryAll,
@@ -114,13 +126,16 @@ export function ExploreScreen() {
   const [liveFocusNum, setLiveFocusNum] = useState<string | null>(null);
 
   const replayReqTokenRef = useRef(0);
+  const appliedRouteSlugRef = useRef<string | undefined>(undefined);
+  const appliedRouteLiveRef = useRef(false);
 
-  // Select default or route-linked circuit
+  // Select circuit from incoming route param (once per param change) or default on first load
   useEffect(() => {
     if (!circuits.length) return;
-    if (routeSlug) {
+    if (routeSlug && routeSlug !== appliedRouteSlugRef.current) {
       const hit = bySlug.get(routeSlug) || byId.get(routeSlug);
       if (hit) {
+        appliedRouteSlugRef.current = routeSlug;
         setSelectedId(hit.id);
         return;
       }
@@ -171,8 +186,33 @@ export function ExploreScreen() {
   );
   const isLiveActive = isLiveSessionActive(liveState) && !isLivePracticeSession(liveState);
 
+  const quickCircuits = useMemo(() => {
+    const picked: Circuit[] = [];
+    const seen = new Set<string>();
+    const push = (c?: Circuit | null) => {
+      if (!c || seen.has(c.id)) return;
+      seen.add(c.id);
+      picked.push(c);
+    };
+    if (isLiveActive) push(liveCircuit);
+    if (selected) push(selected);
+    for (const slug of FEATURED_SLUGS) {
+      push(bySlug.get(slug));
+    }
+    for (const c of sorted) {
+      if (picked.length >= 10) break;
+      push(c);
+    }
+    return picked;
+  }, [isLiveActive, liveCircuit, selected, bySlug, sorted]);
+
   useEffect(() => {
-    if (routeLive && isLiveActive && liveCircuit) {
+    if (!routeLive) {
+      appliedRouteLiveRef.current = false;
+      return;
+    }
+    if (isLiveActive && liveCircuit && !appliedRouteLiveRef.current) {
+      appliedRouteLiveRef.current = true;
       setSelectedId(liveCircuit.id);
       setLiveOverlayActive(true);
     }
@@ -368,24 +408,17 @@ export function ExploreScreen() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       {/* Compact Brand Header */}
-      <View style={styles.header}>
-        <View style={styles.brandRow}>
-          <View style={styles.brandBadge}>
-            <Text style={styles.brandBadgeText}>APEX</Text>
-          </View>
-          <View>
-            <Text style={styles.headerTitle}>Circuit Explorer</Text>
-            <Text style={styles.headerSub}>{circuits.length} F1 Circuits · Track & Replay</Text>
-          </View>
-        </View>
-
-        <View style={styles.headerActions}>
+      <AppHeader
+        title="Explore"
+        right={
           <Pressable style={styles.iconAction} onPress={() => setPickerOpen(true)}>
-            <Ionicons name="list-outline" size={18} color={COLORS.text} />
-            <Text style={styles.iconActionText}>Circuits</Text>
+            <Ionicons name="compass-outline" size={15} color={COLORS.accent} />
+            <Text style={styles.iconActionText}>
+              {circuits.length ? `All ${circuits.length}` : 'Circuits'}
+            </Text>
           </Pressable>
-        </View>
-      </View>
+        }
+      />
 
       {loadingLocations && !circuits.length ? (
         <View style={styles.padded}>
@@ -397,75 +430,79 @@ export function ExploreScreen() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-          {/* Live Session Quick Banner */}
+          {/* Quick Circuit Discovery Strip */}
+          {quickCircuits.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.quickRail}
+            >
+              {quickCircuits.map((c) => {
+                const isSel = c.id === selectedId;
+                const isLiveChip = isLiveActive && liveCircuit?.id === c.id;
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => {
+                      setSelectedId(c.id);
+                      setLiveOverlayActive(false);
+                    }}
+                    style={[styles.quickChip, isSel && styles.quickChipActive]}
+                  >
+                    {isLiveChip ? <View style={styles.quickLiveDot} /> : null}
+                    <CountryFlag code={c.cc} width={16} height={11} />
+                    <Text style={[styles.quickChipText, isSel && styles.quickChipTextActive]}>
+                      {c.location}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+
+          {/* Broadcast Live Session Strip */}
           {isLiveActive && liveCircuit && (
             <Pressable
               onPress={() => {
-                setSelectedId(liveCircuit.id);
                 setTelemetry(null);
-                setLiveOverlayActive((v) => !v);
+                if (selectedId !== liveCircuit.id) {
+                  setSelectedId(liveCircuit.id);
+                  setLiveOverlayActive(true);
+                } else {
+                  setLiveOverlayActive((v) => !v);
+                }
               }}
-              style={styles.liveBanner}
+              style={[
+                styles.liveBanner,
+                liveOverlayActive && selectedId === liveCircuit.id && styles.liveBannerActive,
+              ]}
             >
               <View style={styles.liveDot} />
-              <Text style={styles.liveBannerText} numberOfLines={1}>
-                LIVE SESSION: {liveState?.SessionInfo?.Meeting?.Name || liveCircuit.location}
-              </Text>
-              <Text style={styles.liveBannerCta}>
-                {liveOverlayActive ? 'Viewing Live' : 'Watch on Track →'}
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.liveBannerEyebrow}>LIVE ON TRACK</Text>
+                <Text style={styles.liveBannerText} numberOfLines={1}>
+                  {liveState?.SessionInfo?.Meeting?.Name || liveCircuit.location}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.liveCtaPill,
+                  liveOverlayActive && selectedId === liveCircuit.id && styles.liveCtaPillActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.liveBannerCta,
+                    liveOverlayActive && selectedId === liveCircuit.id && { color: COLORS.onAccent },
+                  ]}
+                >
+                  {liveOverlayActive && selectedId === liveCircuit.id ? 'LIVE ON' : 'Watch Live'}
+                </Text>
+              </View>
             </Pressable>
           )}
 
-          {/* Selected Circuit Summary */}
-          {selected && (
-            <GlassCard style={styles.circuitHeaderCard}>
-              <View style={styles.circuitTopRow}>
-                <View style={styles.flagTitle}>
-                  <CountryFlag code={selected.cc} width={26} height={18} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.circuitCity}>{selected.location}</Text>
-                    <Text style={styles.circuitName} numberOfLines={1}>
-                      {selected.name} · {selected.country}
-                    </Text>
-                  </View>
-                </View>
-
-                <Pressable onPress={() => setPickerOpen(true)} style={styles.changeBtn}>
-                  <Text style={styles.changeBtnText}>Switch</Text>
-                  <Ionicons name="chevron-down" size={14} color={COLORS.accent} />
-                </Pressable>
-              </View>
-
-              {/* Spec Chips */}
-              <View style={styles.statsGrid}>
-                <View style={styles.statCell}>
-                  <Text style={styles.statLabel}>LENGTH</Text>
-                  <Text style={styles.statVal}>
-                    {selected.stats?.length != null
-                      ? `${(selected.stats.length / 1000).toFixed(3)} km`
-                      : '—'}
-                  </Text>
-                </View>
-                <View style={styles.statCell}>
-                  <Text style={styles.statLabel}>ALTITUDE</Text>
-                  <Text style={styles.statVal}>
-                    {selected.stats?.altitude != null ? `${selected.stats.altitude} m` : '—'}
-                  </Text>
-                </View>
-                <View style={styles.statCell}>
-                  <Text style={styles.statLabel}>OPENED</Text>
-                  <Text style={styles.statVal}>{selected.stats?.opened ?? '—'}</Text>
-                </View>
-                <View style={styles.statCell}>
-                  <Text style={styles.statLabel}>FIRST GP</Text>
-                  <Text style={styles.statVal}>{selected.stats?.firstgp ?? '—'}</Text>
-                </View>
-              </View>
-            </GlassCard>
-          )}
-
-          {/* Interactive Circuit Canvas (2D Vector / Cars / Optional 3D WebView) */}
+          {/* Map-First Hero Stage */}
           <TrackMapCanvas
             circuit={selected}
             cars={mapCars}
@@ -477,8 +514,65 @@ export function ExploreScreen() {
             }}
             followCam={followCam}
             liveMode={liveOverlayActive}
-            height={290}
+            height={320}
           />
+
+          {/* Circuit Identity & Spec Band */}
+          {selected && (
+            <GlassCard style={styles.circuitIdentityCard}>
+              <View style={styles.circuitTopRow}>
+                <View style={styles.flagTitle}>
+                  <View style={styles.flagWrap}>
+                    <CountryFlag code={selected.cc} width={28} height={20} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.circuitCity} numberOfLines={1}>
+                      {selected.location}
+                    </Text>
+                    <Text style={styles.circuitName} numberOfLines={1}>
+                      {selected.name} · {selected.country}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.eraPill}>
+                  <Text style={styles.eraPillText}>
+                    {selected.stats?.firstgp ? `GP ${selected.stats.firstgp}` : selected.cc.toUpperCase()}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.specDivider} />
+
+              <View style={styles.specRow}>
+                <View style={styles.specItem}>
+                  <Text style={styles.specLabel}>LENGTH</Text>
+                  <Text style={styles.specVal}>
+                    {selected.stats?.length != null
+                      ? `${(selected.stats.length / 1000).toFixed(3)} km`
+                      : '—'}
+                  </Text>
+                </View>
+                <View style={styles.specSep} />
+                <View style={styles.specItem}>
+                  <Text style={styles.specLabel}>ALTITUDE</Text>
+                  <Text style={styles.specVal}>
+                    {selected.stats?.altitude != null ? `${selected.stats.altitude} m` : '—'}
+                  </Text>
+                </View>
+                <View style={styles.specSep} />
+                <View style={styles.specItem}>
+                  <Text style={styles.specLabel}>OPENED</Text>
+                  <Text style={styles.specVal}>{selected.stats?.opened ?? '—'}</Text>
+                </View>
+                <View style={styles.specSep} />
+                <View style={styles.specItem}>
+                  <Text style={styles.specLabel}>FIRST GP</Text>
+                  <Text style={styles.specVal}>{selected.stats?.firstgp ?? '—'}</Text>
+                </View>
+              </View>
+            </GlassCard>
+          )}
 
           {/* Telemetry Replay Dock (when loaded) */}
           {replayLoading ? (
@@ -517,14 +611,20 @@ export function ExploreScreen() {
             </GlassCard>
           )}
 
-          {/* OpenF1 2023-2026 Sessions Selector */}
+          {/* OpenF1 2023-2026 Sessions Deck */}
           <GlassCard style={styles.sessionsCard}>
             <View style={styles.secHead}>
               <View>
                 <Text style={styles.secEyebrow}>OPENF1 2023–2026 TELEMETRY</Text>
-                <Text style={styles.secTitle}>Race & Session Replay</Text>
+                <Text style={styles.secTitle}>Telemetry Replay Deck</Text>
               </View>
-              {sessionsLoading && <ActivityIndicator size="small" color={COLORS.accent} />}
+              {sessionsLoading ? (
+                <ActivityIndicator size="small" color={COLORS.accent} />
+              ) : sessions.length > 0 ? (
+                <View style={styles.sessionCountPill}>
+                  <Text style={styles.sessionCountText}>{sessions.length} SESSIONS</Text>
+                </View>
+              ) : null}
             </View>
 
             {!sessionsLoading && (!sessionsSupported || !sessions.length) ? (
@@ -540,17 +640,37 @@ export function ExploreScreen() {
               >
                 {sessions.map((s) => {
                   const active = selectedSession?.sessionKey === s.sessionKey && Boolean(telemetry);
+                  const tone = sessionAccent(s.sessionName);
                   return (
                     <Pressable
                       key={s.sessionKey}
                       onPress={() => selected && launchReplay(s, selected)}
-                      style={[styles.sessionBtn, active && styles.sessionBtnActive]}
+                      style={[
+                        styles.sessionBtn,
+                        { borderLeftColor: tone.color },
+                        active && styles.sessionBtnActive,
+                      ]}
                     >
-                      <Text style={[styles.sessionYear, active && { color: COLORS.onAccent }]}>
-                        {s.year} · {s.sessionName}
-                      </Text>
-                      <Text style={[styles.sessionMeta, active && { color: COLORS.onAccent }]}>
-                        Tap to replay
+                      <View style={styles.sessionTop}>
+                        <Text
+                          style={[
+                            styles.sessionBadge,
+                            { color: active ? COLORS.onAccent : tone.color },
+                          ]}
+                        >
+                          {s.year} · {tone.label}
+                        </Text>
+                        <Ionicons
+                          name={active ? 'radio' : 'play-circle-outline'}
+                          size={16}
+                          color={active ? COLORS.onAccent : COLORS.text2}
+                        />
+                      </View>
+                      <Text
+                        style={[styles.sessionNameText, active && { color: COLORS.onAccent }]}
+                        numberOfLines={1}
+                      >
+                        {s.sessionName}
                       </Text>
                     </Pressable>
                   );
@@ -614,26 +734,10 @@ export function ExploreScreen() {
             ))}
           </ScrollView>
 
-          {/* Sort Pills */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.pillBar}
-            contentContainerStyle={styles.pillBarContent}
-          >
-            {(Object.keys(SORT_LABELS) as CircuitSortKey[]).map((k) => (
-              <PillButton
-                key={k}
-                label={SORT_LABELS[k]}
-                active={sort === k}
-                onPress={() => setSort(k)}
-              />
-            ))}
-          </ScrollView>
-
           <FlatList
             data={filteredList}
             keyExtractor={(item) => item.id}
+            style={{ flex: 1 }}
             contentContainerStyle={styles.pickerList}
             renderItem={({ item }) => {
               const active = item.id === selectedId;
@@ -678,46 +782,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.bg,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  brandBadge: {
-    backgroundColor: COLORS.accent,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  brandBadgeText: {
-    color: COLORS.onAccent,
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-  },
-  headerTitle: {
-    color: COLORS.text,
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  headerSub: {
-    color: COLORS.text3,
-    fontSize: 11,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
   iconAction: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -726,7 +790,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.lineStrong,
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: RADIUS.pill,
   },
   iconActionText: {
@@ -749,38 +813,97 @@ const styles = StyleSheet.create({
   },
   scrollBody: {
     padding: SPACING.md,
-    gap: SPACING.md,
+    gap: 12,
     paddingBottom: 28,
+  },
+  quickRail: {
+    gap: 8,
+    paddingRight: 8,
+  },
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.panelSolid,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+  },
+  quickChipActive: {
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accent,
+  },
+  quickLiveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.red,
+  },
+  quickChipText: {
+    color: COLORS.text2,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  quickChipTextActive: {
+    color: COLORS.accent,
+    fontWeight: '800',
   },
   liveBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.redSoft,
+    gap: 10,
+    backgroundColor: COLORS.panelSolid,
     borderWidth: 1,
-    borderColor: COLORS.red,
+    borderColor: COLORS.lineStrong,
+    borderLeftWidth: 3,
+    borderLeftColor: COLORS.red,
     borderRadius: RADIUS.md,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
+  },
+  liveBannerActive: {
+    borderColor: COLORS.accentLine,
+    borderLeftColor: COLORS.accent,
   },
   liveDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
     backgroundColor: COLORS.red,
   },
+  liveBannerEyebrow: {
+    color: COLORS.red,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.9,
+  },
   liveBannerText: {
-    flex: 1,
     color: COLORS.text,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
+    marginTop: 1,
+  },
+  liveCtaPill: {
+    backgroundColor: COLORS.fill,
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  liveCtaPillActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
   },
   liveBannerCta: {
     color: COLORS.accent,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
   },
-  circuitHeaderCard: {
+  circuitIdentityCard: {
+    padding: 14,
     gap: 12,
   },
   circuitTopRow: {
@@ -792,58 +915,71 @@ const styles = StyleSheet.create({
   flagTitle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 11,
     flex: 1,
+    minWidth: 0,
+  },
+  flagWrap: {
+    borderRadius: 5,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
   },
   circuitCity: {
     color: COLORS.text,
-    fontSize: 19,
-    fontWeight: '800',
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: -0.2,
   },
   circuitName: {
-    color: COLORS.text2,
+    color: COLORS.text3,
     fontSize: 12,
+    marginTop: 1,
   },
-  changeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+  eraPill: {
     backgroundColor: COLORS.accentSoft,
     borderWidth: 1,
     borderColor: COLORS.accentLine,
     borderRadius: RADIUS.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
   },
-  changeBtnText: {
+  eraPillText: {
     color: COLORS.accent,
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.7,
   },
-  statsGrid: {
+  specDivider: {
+    height: 1,
+    backgroundColor: COLORS.line,
+  },
+  specRow: {
     flexDirection: 'row',
-    gap: 8,
+    alignItems: 'center',
   },
-  statCell: {
+  specItem: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    borderRadius: RADIUS.sm,
-    paddingVertical: 7,
-    paddingHorizontal: 8,
+    alignItems: 'flex-start',
+    paddingHorizontal: 6,
   },
-  statLabel: {
+  specSep: {
+    width: 1,
+    height: 26,
+    backgroundColor: COLORS.line,
+  },
+  specLabel: {
     color: COLORS.text4,
     fontSize: 9,
     fontWeight: '700',
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
   },
-  statVal: {
+  specVal: {
     color: COLORS.text,
     fontSize: 12,
     fontWeight: '800',
     marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
   loadingReplay: {
     flexDirection: 'row',
@@ -887,31 +1023,54 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
   },
+  sessionCountPill: {
+    backgroundColor: COLORS.fill,
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  sessionCountText: {
+    color: COLORS.text2,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
   sessionList: {
     gap: 8,
   },
   sessionBtn: {
-    backgroundColor: COLORS.fill,
+    backgroundColor: 'rgba(255,255,255,0.03)',
     borderWidth: 1,
     borderColor: COLORS.lineStrong,
+    borderLeftWidth: 3,
     borderRadius: RADIUS.md,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    minWidth: 132,
+    minWidth: 146,
+    gap: 4,
   },
   sessionBtnActive: {
     backgroundColor: COLORS.accent,
     borderColor: COLORS.accent,
+    borderLeftColor: COLORS.onAccent,
   },
-  sessionYear: {
+  sessionTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  sessionBadge: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  sessionNameText: {
     color: COLORS.text,
     fontSize: 13,
     fontWeight: '800',
-  },
-  sessionMeta: {
-    color: COLORS.text3,
-    fontSize: 11,
-    marginTop: 2,
   },
   modalRoot: {
     flex: 1,
@@ -951,6 +1110,9 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   pillBar: {
+    flexGrow: 0,
+    flexShrink: 0,
+    minHeight: 36,
     maxHeight: 40,
     marginBottom: 8,
   },

@@ -14,6 +14,49 @@ import {
 } from 'react-native';
 import { COLORS, RADIUS, SPACING } from '../theme/tokens';
 
+export const HEADER_HEIGHT = 52;
+
+export function ApexLogo({ style }: { style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.apexLogo, style]}>
+      <Text style={styles.apexLogoText}>APEX</Text>
+    </View>
+  );
+}
+
+export function AppHeader({
+  title,
+  right,
+  onBack,
+}: {
+  title?: string;
+  right?: React.ReactNode;
+  onBack?: () => void;
+}) {
+  return (
+    <View style={styles.appHeader}>
+      <View style={styles.appHeaderLeft}>
+        {onBack ? (
+          <Pressable
+            onPress={onBack}
+            hitSlop={8}
+            style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name="chevron-back" size={20} color={COLORS.text} />
+          </Pressable>
+        ) : null}
+        <ApexLogo />
+        {title ? (
+          <Text style={styles.appHeaderTitle} numberOfLines={1}>
+            {title}
+          </Text>
+        ) : null}
+      </View>
+      {right ? <View style={styles.appHeaderRight}>{right}</View> : null}
+    </View>
+  );
+}
+
 export function GlassCard({
   children,
   style,
@@ -115,6 +158,52 @@ export function StatusState({
 }
 
 const styles = StyleSheet.create({
+  apexLogo: {
+    backgroundColor: COLORS.accent,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  apexLogoText: {
+    color: COLORS.onAccent,
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  appHeader: {
+    height: HEADER_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: SPACING.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.line,
+  },
+  appHeaderLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 0,
+  },
+  appHeaderTitle: {
+    flexShrink: 1,
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  appHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  backBtn: {
+    marginLeft: -4,
+    padding: 4,
+    borderRadius: RADIUS.pill,
+  },
   glass: {
     backgroundColor: COLORS.panel,
     borderWidth: 1,

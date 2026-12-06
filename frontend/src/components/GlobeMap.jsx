@@ -205,6 +205,7 @@ const GlobeMap = forwardRef(function GlobeMap(
     circuit3dActive,
     autoPitch3d,
     telemetryActive,
+    embedMode = false,
     selected,
     hoveredId,
     view,
@@ -248,6 +249,7 @@ const GlobeMap = forwardRef(function GlobeMap(
     circuit3dActive,
     autoPitch3d,
     telemetryActive,
+    embedMode,
     selected,
     view,
     onSelectCircuit,
@@ -263,6 +265,7 @@ const GlobeMap = forwardRef(function GlobeMap(
     circuit3dActive,
     autoPitch3d,
     telemetryActive,
+    embedMode,
     selected,
     view,
     onSelectCircuit,
@@ -361,7 +364,7 @@ const GlobeMap = forwardRef(function GlobeMap(
     return cam ? { center: cam.center, zoom: cam.zoom, padding: inner } : null;
   };
 
-  const flyToCircuit = (circuit) => {
+  const flyToCircuit = (circuit, { immediate = false } = {}) => {
     const map = mapRef.current;
     if (!map || !circuit || !mapLoadedRef.current) return;
     const bounded = circuit.bbox && cameraForBounds(circuit.bbox, 16.5);
@@ -370,9 +373,20 @@ const GlobeMap = forwardRef(function GlobeMap(
       zoom: 14,
       padding: getInnerPadding() || getMapPadding(),
     };
+    const wantPitch = Boolean(latestRef.current.autoPitch3d);
+    const targetPose = {
+      ...(bounded || fallback),
+      bearing: wantPitch ? -18 : 0,
+      pitch: wantPitch ? 52 : 0,
+    };
     provisionalFrameRef.current = !bounded;
     userMovedRef.current = false;
-    map.flyTo({ ...(bounded || fallback), bearing: 0, pitch: 0 });
+    const snap = immediate || (latestRef.current.embedMode && map.getZoom() < 5);
+    if (snap) {
+      map.jumpTo(targetPose);
+    } else {
+      map.flyTo({ ...targetPose, duration: 1100, curve: 1.1, essential: true });
+    }
   };
 
   const flyHome = (lng = HOME_CENTER[0], animate = true) => {
@@ -1190,7 +1204,11 @@ const GlobeMap = forwardRef(function GlobeMap(
       mapLoadedRef.current = true;
 
       if (latestRef.current.selected) {
-        if (firstLoad) flyToCircuit(latestRef.current.selected);
+        if (firstLoad) {
+          flyToCircuit(latestRef.current.selected, {
+            immediate: Boolean(latestRef.current.embedMode),
+          });
+        }
       } else {
         flyHome(HOME_CENTER[0], false);
       }
@@ -1356,12 +1374,28 @@ const GlobeMap = forwardRef(function GlobeMap(
       map.setPaintProperty('telemetry-speed-casing', 'line-opacity', active ? 0 : 0.65);
     }
 
-    if (wantPitch && !prevAutoPitchRef.current && mapLoadedRef.current && map.getPitch() < 25) {
-      map.easeTo({ pitch: 52, bearing: -18, duration: 750 });
+    if (wantPitch && !prevAutoPitchRef.current && mapLoadedRef.current) {
+      const applyPitch = () => {
+        if (
+          latestRef.current.autoPitch3d &&
+          !userMovedRef.current &&
+          map.getZoom() >= 9.5 &&
+          map.getPitch() < 25 &&
+          !map.isMoving()
+        ) {
+          map.easeTo({ pitch: 52, bearing: -18, duration: 600 });
+        }
+      };
+      if (map.isMoving() || map.getZoom() < 9.5) {
+        map.once('moveend', applyPitch);
+      } else {
+        applyPitch();
+      }
     } else if (
       !wantPitch &&
       prevAutoPitchRef.current &&
       mapLoadedRef.current &&
+      !map.isMoving() &&
       map.getPitch() > 5
     ) {
       map.easeTo({ pitch: 0, bearing: 0, duration: 500 });

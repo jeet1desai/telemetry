@@ -38,8 +38,23 @@ export function getLiveWsUrl(serverOrigin: string): string {
 
 export function getDefaultWebOrigin(serverOrigin: string): string {
   const envWeb = cleanOrigin(process.env.EXPO_PUBLIC_WEB_URL);
-  if (envWeb) return envWeb;
-  return normalizeServerOrigin(serverOrigin);
+  const candidate = envWeb || normalizeServerOrigin(serverOrigin);
+  if (
+    candidate &&
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ) {
+    try {
+      const u = new URL(candidate);
+      if (u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') {
+        u.hostname = window.location.hostname;
+        return cleanOrigin(u.toString());
+      }
+    } catch {
+      /* ignore malformed URL */
+    }
+  }
+  return candidate;
 }
 
 export function getF1LiveStaticUrl(): string {

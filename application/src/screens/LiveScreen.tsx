@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConstructorMark } from '../components/CountryFlag';
-import { GlassCard, PillButton, StatusState } from '../components/Primitives';
+import { AppHeader, GlassCard, PillButton, StatusState } from '../components/Primitives';
 import { RenderedCar, TrackMapCanvas } from '../components/TrackMapCanvas';
 import { useCircuits } from '../context/CircuitsContext';
 import { useConfig } from '../context/ConfigContext';
@@ -175,10 +175,9 @@ export function LiveScreen() {
   const navigation = useNavigation<any>();
   const { serverOrigin } = useConfig();
   const { circuits, bySlug } = useCircuits();
-  const { state, conn, feedStatus, reconnect } = useLiveTiming();
+  const { state, conn, feedStatus } = useLiveTiming();
 
   const [tab, setTab] = useState<'lap' | 'sector' | 'tire' | 'quali' | 'control'>('lap');
-  const [reconnecting, setReconnecting] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [towerCollapsed, setTowerCollapsed] = useState(false);
   const [followCam, setFollowCam] = useState(false);
@@ -512,17 +511,6 @@ export function LiveScreen() {
     [rows, focusedNum]
   );
 
-  const handleReconnect = async () => {
-    setReconnecting(true);
-    try {
-      await reconnect();
-    } catch {
-      /* ignore */
-    } finally {
-      setTimeout(() => setReconnecting(false), 1200);
-    }
-  };
-
   const renderTowerRows = (compact = false) =>
     rows.length === 0 ? (
       <StatusState
@@ -656,49 +644,30 @@ export function LiveScreen() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       {/* Top Broadcast Header */}
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <View style={styles.statusRow}>
-            <View
-              style={[
-                styles.connDot,
-                {
-                  backgroundColor:
-                    conn === 'open' ? COLORS.green : conn === 'connecting' ? COLORS.amber : COLORS.red,
-                },
-              ]}
-            />
-            <Text style={styles.eyebrow}>
-              LIVE TIMING · {conn.toUpperCase()} · {feedStatus.toUpperCase()}
-            </Text>
-          </View>
-          <Text style={styles.title} numberOfLines={1}>
-            {info?.Meeting?.Name || activeCircuit?.location || 'F1 Live Timing Tower'}
-          </Text>
-          {info?.Name && (
-            <Text style={styles.subTitle}>
-              {info.Name}
-              {lap?.CurrentLap ? ` · Lap ${lap.CurrentLap}/${lap.TotalLaps || '?'}` : ''}
-              {clock?.Remaining ? ` · ${clock.Remaining}` : ''}
-            </Text>
-          )}
-        </View>
+      <AppHeader title="Live Timing" />
 
-        <View style={styles.headActions}>
-          <Pressable onPress={handleReconnect} disabled={reconnecting} style={styles.iconBtn}>
-            <Ionicons
-              name="refresh"
-              size={16}
-              color={reconnecting ? COLORS.text4 : COLORS.accent}
-            />
-          </Pressable>
-          {!isPracticeSession && (
-            <Pressable onPress={() => setFullscreen(true)} style={styles.mapBtn}>
-              <Ionicons name="expand-outline" size={14} color={COLORS.onAccent} />
-              <Text style={styles.mapBtnText}>Full Screen</Text>
-            </Pressable>
-          )}
+      {/* Compact Broadcast Session Sub-Bar */}
+      <View style={styles.sessionBar}>
+        <View style={styles.sessionLeft}>
+          <View
+            style={[
+              styles.connDot,
+              {
+                backgroundColor:
+                  conn === 'open' ? COLORS.green : conn === 'connecting' ? COLORS.amber : COLORS.red,
+              },
+            ]}
+          />
+          <Text style={styles.sessionTitle} numberOfLines={1}>
+            {info?.Meeting?.Name || activeCircuit?.location || 'F1 Live Timing Tower'}
+            {info?.Name ? ` · ${info.Name}` : ''}
+          </Text>
         </View>
+        <Text style={styles.sessionMeta} numberOfLines={1}>
+          {lap?.CurrentLap
+            ? `Lap ${lap.CurrentLap}/${lap.TotalLaps || '?'}${clock?.Remaining ? ` · ${clock.Remaining}` : ''}`
+            : `${conn.toUpperCase()} · ${feedStatus.toUpperCase()}`}
+        </Text>
       </View>
 
       {/* Flag & Weather Telemetry Bar */}
@@ -1041,71 +1010,42 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.bg,
   },
-  header: {
+  sessionBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
     paddingHorizontal: SPACING.lg,
-    paddingVertical: 10,
+    paddingVertical: 7,
+    backgroundColor: COLORS.bgElev,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.line,
   },
-  statusRow: {
+  sessionLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
+    minWidth: 0,
   },
   connDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
+    flexShrink: 0,
   },
-  eyebrow: {
-    color: COLORS.text3,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-  },
-  title: {
+  sessionTitle: {
+    flexShrink: 1,
     color: COLORS.text,
-    fontSize: 17,
-    fontWeight: '800',
-    marginTop: 1,
-  },
-  subTitle: {
-    color: COLORS.accent,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
-  headActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.fill,
-    borderWidth: 1,
-    borderColor: COLORS.lineStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mapBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.accent,
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  mapBtnText: {
-    color: COLORS.onAccent,
-    fontSize: 12,
+  sessionMeta: {
+    color: COLORS.accent,
+    fontSize: 10,
     fontWeight: '800',
+    letterSpacing: 0.5,
+    flexShrink: 0,
   },
   fsCircleBtn: {
     width: 30,
@@ -1153,6 +1093,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   tabBar: {
+    flexGrow: 0,
+    flexShrink: 0,
+    minHeight: 46,
     maxHeight: 46,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.line,

@@ -2,9 +2,9 @@
 //  SeasonHubScreen — Tabbed Container for Schedules, Standings, Results & GP Matrix
 // ==============================
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PillButton } from '../../components/Primitives';
+import { AppHeader, PillButton } from '../../components/Primitives';
 import { COLORS, SPACING } from '../../theme/tokens';
 import { RaceResultsScreen } from './RaceResultsScreen';
 import { SchedulesScreen } from './SchedulesScreen';
@@ -19,10 +19,7 @@ export function SeasonHubScreen() {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Text style={styles.eyebrow}>FIA WORLD CHAMPIONSHIP</Text>
-        <Text style={styles.title}>Season Center</Text>
-      </View>
+      <AppHeader title="Season Center" />
 
       <ScrollView
         horizontal
@@ -64,15 +61,10 @@ export function SeasonHubScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.bg },
-  header: {
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
-  },
-  eyebrow: { color: COLORS.accent, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  title: { color: COLORS.text, fontSize: 18, fontWeight: '800' },
   tabBar: {
+    flexGrow: 0,
+    flexShrink: 0,
+    minHeight: 46,
     maxHeight: 46,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.line,

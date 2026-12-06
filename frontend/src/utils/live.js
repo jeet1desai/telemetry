@@ -267,9 +267,7 @@ export function isLiveSessionEnded(state) {
 export function isLiveRaceSession(state) {
   const type = String(state?.SessionInfo?.Type || '').toLowerCase();
   const name = String(state?.SessionInfo?.Name || '').toLowerCase();
-  const sessionPart = Number(state?.TimingData?.SessionPart) || 0;
   if (
-    sessionPart > 0 ||
     type.includes('practice') ||
     type.includes('qualifying') ||
     /\bpractice\b|\bfp[123]\b|\bqualifying\b|\bquali\b|\bshootout\b/.test(name)

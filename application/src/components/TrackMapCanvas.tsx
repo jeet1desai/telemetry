@@ -2,10 +2,11 @@
 //  TrackMapCanvas — Interactive Native SVG Circuit + Live/Replay F1 Cars + Optional 3D WebView
 // ==============================
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -64,6 +65,8 @@ export function TrackMapCanvas({
   const { webOrigin } = useConfig();
   const [mode3d, setMode3d] = useState(false);
   const [webLoading, setWebLoading] = useState(true);
+  const [webError, setWebError] = useState<string | null>(null);
+  const [webRetryKey, setWebRetryKey] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
 
@@ -132,9 +135,18 @@ export function TrackMapCanvas({
   }, [projector, activeZoom, pan, followCam, focusedCar]);
 
   const web3dUrl = useMemo(() => {
-    if (!circuit) return webOrigin;
-    return `${webOrigin}/circuit/${circuit.slug}${liveMode ? '?live=1' : ''}`;
+    if (!circuit) return `${webOrigin}?embed=1`;
+    const params = new URLSearchParams({ embed: '1' });
+    if (liveMode) params.set('live', '1');
+    return `${webOrigin}/circuit/${circuit.slug}?${params.toString()}`;
   }, [webOrigin, circuit, liveMode]);
+
+  useEffect(() => {
+    if (mode3d) {
+      setWebLoading(true);
+      setWebError(null);
+    }
+  }, [web3dUrl, mode3d, webRetryKey]);
 
   const invScale = 1 / Math.sqrt(activeZoom);
 
@@ -154,6 +166,7 @@ export function TrackMapCanvas({
           <Pressable
             onPress={() => {
               setWebLoading(true);
+              setWebError(null);
               setMode3d(true);
             }}
             style={[styles.modeBtn, mode3d && styles.modeBtnActive]}
@@ -197,15 +210,61 @@ export function TrackMapCanvas({
 
       {mode3d ? (
         <View style={styles.webWrap}>
-          <WebView
-            source={{ uri: web3dUrl }}
-            style={styles.webview}
-            onLoadEnd={() => setWebLoading(false)}
-            javaScriptEnabled
-            domStorageEnabled
-            allowsInlineMediaPlayback
-          />
-          {webLoading && (
+          {webError ? (
+            <View style={styles.webErrorBox}>
+              <Ionicons name="globe-outline" size={26} color={COLORS.text3} />
+              <Text style={styles.webErrorTitle}>3D Globe unavailable</Text>
+              <Text style={styles.webErrorSub} numberOfLines={2}>
+                {webError}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  setWebError(null);
+                  setWebLoading(true);
+                  setWebRetryKey((k) => k + 1);
+                }}
+                style={styles.webRetryBtn}
+              >
+                <Text style={styles.webRetryText}>Retry</Text>
+              </Pressable>
+            </View>
+          ) : Platform.OS === 'web' ? (
+            React.createElement('iframe', {
+              key: `${web3dUrl}-${webRetryKey}`,
+              src: web3dUrl,
+              title: circuit ? `${circuit.location} 3D Map` : 'F1 3D Globe',
+              onLoad: () => setWebLoading(false),
+              allow: 'fullscreen',
+              style: {
+                width: '100%',
+                height: '100%',
+                border: 'none',
+                display: 'block',
+                backgroundColor: '#07090d',
+              },
+            })
+          ) : (
+            <WebView
+              key={`${web3dUrl}-${webRetryKey}`}
+              source={{ uri: web3dUrl }}
+              style={styles.webview}
+              originWhitelist={['*']}
+              mixedContentMode="always"
+              onLoadEnd={() => setWebLoading(false)}
+              onError={(e) => {
+                setWebLoading(false);
+                setWebError(e.nativeEvent?.description || 'Connection timed out');
+              }}
+              onHttpError={(e) => {
+                setWebLoading(false);
+                setWebError(`HTTP ${e.nativeEvent?.statusCode ?? 500}`);
+              }}
+              javaScriptEnabled
+              domStorageEnabled
+              allowsInlineMediaPlayback
+            />
+          )}
+          {webLoading && !webError && (
             <View style={styles.webLoader}>
               <ActivityIndicator color={COLORS.accent} />
               <Text style={styles.webLoaderText}>Loading 3D MapLibre + Three.js Globe…</Text>
@@ -493,6 +552,36 @@ const styles = StyleSheet.create({
   webLoaderText: {
     color: COLORS.text2,
     fontSize: 12,
+  },
+  webErrorBox: {
+    flex: 1,
+    backgroundColor: '#07090d',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+    gap: 8,
+  },
+  webErrorTitle: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  webErrorSub: {
+    color: COLORS.text3,
+    fontSize: 11,
+    textAlign: 'center',
+  },
+  webRetryBtn: {
+    marginTop: 4,
+    backgroundColor: COLORS.accent,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  webRetryText: {
+    color: COLORS.onAccent,
+    fontSize: 12,
+    fontWeight: '800',
   },
   emptyWrap: {
     flex: 1,

@@ -18,11 +18,13 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
+      host: true,
       port: 3000,
       open: process.env.VITE_OPEN !== 'false',
       proxy,
     },
     preview: {
+      host: true,
       port: 3000,
       proxy,
     },

@@ -38,12 +38,17 @@ export function Countdown({ target }: { target?: string }) {
 
   return (
     <View style={styles.row}>
-      {boxes.map((b) => (
-        <View key={b.unit} style={styles.box}>
-          <Text style={styles.val}>{String(b.val).padStart(2, '0')}</Text>
-          <Text style={styles.unit}>{b.unit}</Text>
-        </View>
-      ))}
+      {boxes.map((b) => {
+        const isSec = b.unit === 'SEC';
+        return (
+          <View key={b.unit} style={[styles.box, isSec && styles.boxSec]}>
+            <Text style={[styles.val, isSec && styles.valSec]}>
+              {String(b.val).padStart(2, '0')}
+            </Text>
+            <Text style={styles.unit}>{b.unit}</Text>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -55,25 +60,34 @@ const styles = StyleSheet.create({
   },
   box: {
     flex: 1,
+    maxWidth: 92,
     minWidth: 56,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: 'rgba(7, 10, 15, 0.85)',
     borderWidth: 1,
-    borderColor: COLORS.line,
-    borderRadius: RADIUS.sm,
-    paddingVertical: 8,
+    borderColor: COLORS.lineStrong,
+    borderRadius: 11,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
     alignItems: 'center',
+  },
+  boxSec: {
+    borderColor: COLORS.accentLine,
   },
   val: {
     color: COLORS.text,
-    fontSize: 20,
-    fontWeight: '800',
+    fontSize: 24,
+    fontWeight: '900',
     fontVariant: ['tabular-nums'],
+    lineHeight: 26,
+  },
+  valSec: {
+    color: COLORS.accent,
   },
   unit: {
     color: COLORS.text3,
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '700',
-    letterSpacing: 0.8,
-    marginTop: 2,
+    letterSpacing: 1,
+    marginTop: 3,
   },
 });

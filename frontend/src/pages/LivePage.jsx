@@ -185,7 +185,13 @@ export default function LivePage() {
   const w = state.WeatherData;
   const sessionPart = Number(state.TimingData?.SessionPart) || 0;
   const sessionType = String(info?.Type || info?.Name || '');
-  const isQuali = sessionType.toLowerCase().includes('qualifying') || sessionPart > 0;
+  const isExplicitRace =
+    sessionType.toLowerCase().includes('race') || /\bsprint\b/i.test(sessionType);
+  const isQuali =
+    !isExplicitRace &&
+    (sessionType.toLowerCase().includes('qualifying') ||
+      /\bquali\b|\bshootout\b/i.test(sessionType) ||
+      sessionPart > 0);
   const sessState = state.SessionStatus?.Status || info?.SessionStatus || '';
   const isEnded = isLiveSessionEnded(state);
   const showLive3dBtn = isLiveSessionActive(state) && isLiveRaceSession(state);

@@ -6,7 +6,7 @@ import { useNavigation } from '@react-navigation/native';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GlassCard } from '../../components/Primitives';
+import { AppHeader, GlassCard } from '../../components/Primitives';
 import { COLORS, SPACING } from '../../theme/tokens';
 
 const PADDOCK_ITEMS = [
@@ -21,6 +21,20 @@ const PADDOCK_ITEMS = [
     title: 'All-Driver Telemetry Lab',
     desc: 'OpenF1 2023–2026 circuits & DB-cached lap telemetry',
     icon: 'speedometer-outline' as const,
+  },
+  {
+    tab: 'SeasonTab',
+    route: 'RaceResults',
+    title: 'Race Results',
+    desc: 'GP & Qualifying classifications across every round',
+    icon: 'trophy-outline' as const,
+  },
+  {
+    tab: 'SeasonTab',
+    route: 'SeasonMatrix',
+    title: 'GP Matrix',
+    desc: 'Poles, Sprints & Podiums overview matrix',
+    icon: 'grid-outline' as const,
   },
   {
     route: 'News',
@@ -55,14 +69,18 @@ export function PaddockHubScreen() {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Text style={styles.eyebrow}>TECHNICAL & PADDOCK</Text>
-        <Text style={styles.title}>Paddock Hub</Text>
-      </View>
+      <AppHeader title="Paddock Hub" />
 
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         {PADDOCK_ITEMS.map((item) => (
-          <Pressable key={item.route} onPress={() => navigation.navigate(item.route)}>
+          <Pressable
+            key={item.route}
+            onPress={() =>
+              'tab' in item && item.tab
+                ? navigation.navigate(item.tab, { screen: item.route })
+                : navigation.navigate(item.route)
+            }
+          >
             <GlassCard style={styles.card}>
               <View style={styles.iconWrap}>
                 <Ionicons name={item.icon} size={22} color={COLORS.accent} />
@@ -82,14 +100,6 @@ export function PaddockHubScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.bg },
-  header: {
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
-  },
-  eyebrow: { color: COLORS.accent, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  title: { color: COLORS.text, fontSize: 18, fontWeight: '800' },
   body: { padding: SPACING.md, gap: SPACING.sm, paddingBottom: 28 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconWrap: {

@@ -4,11 +4,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import {
+  createNativeStackNavigator,
+  type NativeStackHeaderProps,
+} from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import React, { useEffect } from 'react';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppHeader } from './src/components/Primitives';
 import { CircuitsProvider } from './src/context/CircuitsContext';
 import { ConfigProvider } from './src/context/ConfigContext';
 import { SyncProvider } from './src/context/SyncContext';
@@ -45,11 +50,20 @@ const APEX_NAV_THEME = {
   },
 };
 
+function StackHeader({ back, options, navigation }: NativeStackHeaderProps) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={{ paddingTop: insets.top, backgroundColor: COLORS.bg }}>
+      <AppHeader
+        title={options.title}
+        onBack={back ? () => navigation.goBack() : undefined}
+      />
+    </View>
+  );
+}
+
 const STACK_SCREEN_OPTIONS = {
-  headerStyle: { backgroundColor: COLORS.bgElev },
-  headerTintColor: COLORS.text,
-  headerTitleStyle: { fontWeight: '800' as const, fontSize: 16 },
-  headerShadowVisible: false,
+  header: (props: NativeStackHeaderProps) => <StackHeader {...props} />,
   contentStyle: { backgroundColor: COLORS.bg },
 };
 
@@ -132,6 +146,7 @@ export default function App() {
             <NavigationContainer theme={APEX_NAV_THEME}>
               <StatusBar style="light" />
               <Tab.Navigator
+                initialRouteName="DashboardTab"
                 screenOptions={({ route }) => ({
                   headerShown: false,
                   tabBarStyle: {
@@ -164,14 +179,14 @@ export default function App() {
                   options={{ title: 'Explore' }}
                 />
                 <Tab.Screen
-                  name="DashboardTab"
-                  component={DashboardScreen}
-                  options={{ title: 'Pitwall' }}
-                />
-                <Tab.Screen
                   name="LiveTab"
                   component={LiveScreen}
                   options={{ title: 'Live' }}
+                />
+                <Tab.Screen
+                  name="DashboardTab"
+                  component={DashboardScreen}
+                  options={{ title: 'Pitwall' }}
                 />
                 <Tab.Screen
                   name="SeasonTab"
