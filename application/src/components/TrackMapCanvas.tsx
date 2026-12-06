@@ -16,7 +16,8 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-
 import { WebView } from 'react-native-webview';
 import { useConfig } from '../context/ConfigContext';
 import { COLORS, RADIUS } from '../theme/tokens';
-import type { Circuit, TelemetrySample } from '../types/apex';
+import type { Circuit, GeoJsonGeometry, TelemetrySample } from '../types/apex';
+import { api } from '../utils/api';
 import { createTrackProjector } from '../utils/geometry';
 
 export interface RenderedCar {
@@ -40,6 +41,8 @@ interface TrackMapCanvasProps {
   height?: number;
   flexFill?: boolean;
   liveMode?: boolean;
+  loading?: boolean;
+  fallbackSamples?: TelemetrySample[] | null;
   topRightExtra?: React.ReactNode;
 }
 
@@ -60,16 +63,25 @@ export function TrackMapCanvas({
   height = 290,
   flexFill = false,
   liveMode = false,
+  loading = false,
+  fallbackSamples = null,
   topRightExtra,
 }: TrackMapCanvasProps) {
-  const { webOrigin } = useConfig();
+  const { serverOrigin, webOrigin } = useConfig();
   const [mode3d, setMode3d] = useState(false);
   const [webLoading, setWebLoading] = useState(true);
   const [webError, setWebError] = useState<string | null>(null);
   const [webRetryKey, setWebRetryKey] = useState(0);
+  const [fetchedGeom, setFetchedGeom] = useState<{ id: string; geometry: GeoJsonGeometry } | null>(
+    null
+  );
+  const [fetchingGeom, setFetchingGeom] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const webViewRef = useRef<any>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const panStartRef = useRef({ x: 0, y: 0 });
   const panRef = useRef(pan);
   panRef.current = pan;
@@ -94,6 +106,44 @@ export function TrackMapCanvas({
   const vw = 360;
   const vh = 250;
 
+  useEffect(() => {
+    if (!circuit || circuit.geometry) {
+      setFetchingGeom(false);
+      return;
+    }
+    if (fetchedGeom?.id === circuit.id) return;
+    let cancelled = false;
+    setFetchingGeom(true);
+    api
+      .loadCircuitDetail(serverOrigin, circuit.id)
+      .then((detail) => {
+        if (!cancelled && detail?.geometry) {
+          setFetchedGeom({ id: circuit.id, geometry: detail.geometry });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setFetchingGeom(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [circuit, fetchedGeom?.id, serverOrigin]);
+
+  const effectiveGeometry = useMemo<GeoJsonGeometry | null>(() => {
+    if (circuit?.geometry) return circuit.geometry;
+    if (circuit && fetchedGeom?.id === circuit.id) return fetchedGeom.geometry;
+    if (fallbackSamples && fallbackSamples.length > 2) {
+      const coords = fallbackSamples
+        .filter((s) => Number.isFinite(s.lon) && Number.isFinite(s.lat))
+        .map((s) => [s.lon, s.lat]);
+      if (coords.length > 2) {
+        return { type: 'LineString', coordinates: coords };
+      }
+    }
+    return null;
+  }, [circuit, fetchedGeom, fallbackSamples]);
+
   const extraCoords = useMemo(() => {
     const pts: Array<[number, number]> = [];
     for (const c of cars) {
@@ -101,12 +151,12 @@ export function TrackMapCanvas({
         pts.push([c.sample.lon, c.sample.lat]);
       }
     }
-    return pts.length && !circuit?.geometry ? pts : undefined;
-  }, [cars, circuit?.geometry]);
+    return pts.length && !effectiveGeometry ? pts : undefined;
+  }, [cars, effectiveGeometry]);
 
   const projector = useMemo(
-    () => createTrackProjector(circuit?.geometry, vw, vh, 24, extraCoords),
-    [circuit?.geometry, extraCoords]
+    () => createTrackProjector(effectiveGeometry, vw, vh, 24, extraCoords),
+    [effectiveGeometry, extraCoords]
   );
 
   const focusedCar = useMemo(
@@ -135,10 +185,16 @@ export function TrackMapCanvas({
   }, [projector, activeZoom, pan, followCam, focusedCar]);
 
   const web3dUrl = useMemo(() => {
-    if (!circuit) return `${webOrigin}?embed=1`;
     const params = new URLSearchParams({ embed: '1' });
-    if (liveMode) params.set('live', '1');
+    if (liveMode) {
+      params.set('live', '1');
+      if (followCam) params.set('follow', '1');
+      if (focusedDriverNumber != null) params.set('focus', String(focusedDriverNumber));
+    }
+    if (!circuit) return `${webOrigin}?${params.toString()}`;
     return `${webOrigin}/circuit/${circuit.slug}?${params.toString()}`;
+    // Exclude followCam/focusedDriverNumber so toggling camera/driver syncs via bridge without reload
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webOrigin, circuit, liveMode]);
 
   useEffect(() => {
@@ -147,6 +203,23 @@ export function TrackMapCanvas({
       setWebError(null);
     }
   }, [web3dUrl, mode3d, webRetryKey]);
+
+  // Push live Follow / Focused Driver changes into embedded 3D Globe without reloading WebView
+  useEffect(() => {
+    if (!mode3d || !liveMode || webLoading) return;
+    const payload = {
+      type: 'apex-embed-control',
+      follow: Boolean(followCam),
+      focus: focusedDriverNumber != null ? String(focusedDriverNumber) : null,
+    };
+    if (Platform.OS === 'web') {
+      iframeRef.current?.contentWindow?.postMessage(payload, '*');
+    } else {
+      webViewRef.current?.injectJavaScript(
+        `window.dispatchEvent(new CustomEvent('apex-embed-control', { detail: ${JSON.stringify(payload)} })); true;`
+      );
+    }
+  }, [mode3d, liveMode, webLoading, followCam, focusedDriverNumber]);
 
   const invScale = 1 / Math.sqrt(activeZoom);
 
@@ -231,6 +304,9 @@ export function TrackMapCanvas({
           ) : Platform.OS === 'web' ? (
             React.createElement('iframe', {
               key: `${web3dUrl}-${webRetryKey}`,
+              ref: (el: HTMLIFrameElement | null) => {
+                iframeRef.current = el;
+              },
               src: web3dUrl,
               title: circuit ? `${circuit.location} 3D Map` : 'F1 3D Globe',
               onLoad: () => setWebLoading(false),
@@ -246,6 +322,9 @@ export function TrackMapCanvas({
           ) : (
             <WebView
               key={`${web3dUrl}-${webRetryKey}`}
+              ref={(el) => {
+                webViewRef.current = el;
+              }}
               source={{ uri: web3dUrl }}
               style={styles.webview}
               originWhitelist={['*']}
@@ -273,8 +352,17 @@ export function TrackMapCanvas({
         </View>
       ) : !projector ? (
         <View style={styles.emptyWrap}>
-          <Ionicons name="map-outline" size={28} color={COLORS.text4} />
-          <Text style={styles.emptyText}>No track geometry loaded</Text>
+          {loading || fetchingGeom ? (
+            <>
+              <ActivityIndicator color={COLORS.accent} />
+              <Text style={styles.emptyText}>Loading track geometry…</Text>
+            </>
+          ) : (
+            <>
+              <Ionicons name="map-outline" size={28} color={COLORS.text4} />
+              <Text style={styles.emptyText}>No track geometry loaded</Text>
+            </>
+          )}
         </View>
       ) : (
         <View style={styles.svgWrap} {...panResponder.panHandlers}>

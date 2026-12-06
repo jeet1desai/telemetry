@@ -45,21 +45,62 @@ function shortestArcDelta(from, to) {
 }
 
 function extractSegmentProgress(row) {
-  const allSegs = (row.sectors || []).flatMap((s) => s.segments || []);
-  const total = allSegs.length || 26;
-  let lastActive = -1;
+  const sectors = row.sectors || [];
+  let totalSegs = 0;
+  let lastGlobal = -1;
+  let activeSecIdx = -1;
+  let activeSegIdx = -1;
+  let activeSecLen = 1;
   let pitActive = false;
-  for (let i = 0; i < allSegs.length; i += 1) {
-    const code = Number(allSegs[i]) || 0;
-    if (code === 2064) pitActive = true;
-    else if (code > 0) lastActive = i;
+
+  for (let sIdx = 0; sIdx < sectors.length; sIdx += 1) {
+    const segs = sectors[sIdx]?.segments || [];
+    const len = segs.length || 0;
+    let lastInThisSec = -1;
+    for (let i = 0; i < len; i += 1) {
+      const code = Number(segs[i]) || 0;
+      if (code === 2064) pitActive = true;
+      else if (code > 0) lastInThisSec = i;
+    }
+    if (lastInThisSec >= 0) {
+      activeSecIdx = sIdx;
+      activeSegIdx = lastInThisSec;
+      activeSecLen = Math.max(1, len);
+      lastGlobal = totalSegs + lastInThisSec;
+      if (lastInThisSec < len - 1) {
+        for (let rem = sIdx; rem < sectors.length; rem += 1) {
+          totalSegs += (sectors[rem]?.segments || []).length;
+        }
+        break;
+      }
+    }
+    totalSegs += len;
   }
+
+  const total = totalSegs || 26;
+  const allActive =
+    activeSecIdx === Math.max(0, sectors.length - 1) && activeSegIdx === activeSecLen - 1;
+
+  let segStart = 0;
+  let segEnd = 0.04;
+  let frac = null;
+  if (activeSecIdx >= 0) {
+    const secCount = Math.max(1, sectors.length || 3);
+    const secBase = activeSecIdx / secCount;
+    const secSpan = 1 / secCount;
+    segStart = secBase + (activeSegIdx / activeSecLen) * secSpan;
+    segEnd = secBase + (Math.min(activeSecLen, activeSegIdx + 0.96) / activeSecLen) * secSpan;
+    frac = secBase + ((activeSegIdx + 0.35) / activeSecLen) * secSpan;
+  }
+
   return {
     total,
-    lastActive,
+    lastActive: lastGlobal,
     pitActive,
-    allActive: lastActive === total - 1,
-    frac: lastActive >= 0 ? (lastActive + 0.5) / total : null,
+    allActive,
+    segStart,
+    segEnd,
+    frac,
   };
 }
 
@@ -127,11 +168,15 @@ export default function LiveTelemetryDock({
   onFocusDriver,
   mapRef,
   fullscreen = false,
+  embed = false,
+  initialFollow,
   collapsed = false,
   onToggleCollapsed,
   onClose,
 }) {
-  const [followCam, setFollowCam] = useState(() => !isLiveSessionEnded(liveState) && !collapsed);
+  const [followCam, setFollowCam] = useState(() =>
+    embed ? Boolean(initialFollow) : !isLiveSessionEnded(liveState) && !collapsed
+  );
   const [onboardPov, setOnboardPov] = useState(false);
   const [sampleByNum, setSampleByNum] = useState({});
 
@@ -176,6 +221,41 @@ export default function LiveTelemetryDock({
     }
   }, [isSessionEnded, collapsed, mapRef]);
 
+  // Sync Follow 3D & Focused Driver from parent mobile WebView / iframe without reload
+  useEffect(() => {
+    if (!embed) return undefined;
+    const applyControl = (ctrl) => {
+      if (!ctrl || typeof ctrl !== 'object') return;
+      if (typeof ctrl.follow === 'boolean') {
+        setFollowCam(ctrl.follow);
+        if (!ctrl.follow && mapRef.current && mapRef.current.setFollowCam) {
+          mapRef.current.setFollowCam(false, null);
+        }
+      }
+      if (ctrl.focus != null && ctrl.focus !== '' && onFocusDriver) {
+        onFocusDriver(String(ctrl.focus));
+      }
+    };
+    const onMessage = (ev) => {
+      let data = ev?.data;
+      if (typeof data === 'string') {
+        try {
+          data = JSON.parse(data);
+        } catch {
+          return;
+        }
+      }
+      if (data?.type === 'apex-embed-control') applyControl(data);
+    };
+    const onCustom = (ev) => applyControl(ev?.detail);
+    window.addEventListener('message', onMessage);
+    window.addEventListener('apex-embed-control', onCustom);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      window.removeEventListener('apex-embed-control', onCustom);
+    };
+  }, [embed, mapRef, onFocusDriver]);
+
   // Derive estimated lap time in seconds from live TimingData or cached reference lap
   const estLapSec = useMemo(() => {
     const candidates = [];
@@ -214,7 +294,7 @@ export default function LiveTelemetryDock({
   }, [isSessionEnded, isSessionLive, rows]);
   liveEngineRef.current.isLive = hasCarsMoving;
 
-  // Update target progress map whenever live TimingData deltas arrive
+  // Update target progress smoothly without snapping cars backward on SignalR deltas
   useEffect(() => {
     if (!rows.length || isSessionEnded) return;
     const now = performance.now();
@@ -223,7 +303,6 @@ export default function LiveTelemetryDock({
     const leader = rows[0];
     const leaderSec = leader ? extractSegmentProgress(leader) : null;
 
-    // Update leader's smooth segment progression anchor
     if (
       leader &&
       hasCarsMoving &&
@@ -238,27 +317,25 @@ export default function LiveTelemetryDock({
           renderP: leaderSec.frac ?? 0.02,
           targetP: leaderSec.frac ?? 0.02,
           lastSeg: leaderSec.lastActive,
+          segWindow: leaderSec,
           anchorT: now,
           anchorP: leaderSec.frac ?? 0.02,
         };
         cars.set(leader.num, lc);
-      } else if (leaderSec.lastActive !== lc.lastSeg && leaderSec.lastActive >= 0) {
-        lc.lastSeg = leaderSec.lastActive;
-        lc.anchorT = now;
-        lc.anchorP = (leaderSec.lastActive + 0.35) / leaderSec.total;
-      }
-      const dtSinceAnchor = Math.min((now - lc.anchorT) / 1000, 12);
-      let nextLeaderP = wrap01(lc.anchorP + dtSinceAnchor / estLapSec);
-      if (leaderSec.lastActive >= 0) {
-        const minP = leaderSec.lastActive / leaderSec.total;
-        const maxP = (leaderSec.lastActive + 0.96) / leaderSec.total;
-        if (!leaderSec.allActive && nextLeaderP > maxP && nextLeaderP - maxP < 0.25) {
-          nextLeaderP = maxP;
-        } else if (!leaderSec.allActive && nextLeaderP < minP && minP - nextLeaderP < 0.25) {
-          nextLeaderP = minP;
+      } else {
+        lc.segWindow = leaderSec;
+        if (leaderSec.lastActive !== lc.lastSeg && leaderSec.lastActive >= 0) {
+          lc.lastSeg = leaderSec.lastActive;
+          lc.anchorT = now;
+          lc.anchorP = leaderSec.frac ?? (leaderSec.lastActive + 0.35) / leaderSec.total;
+          const dAhead = shortestArcDelta(lc.targetP, leaderSec.segStart);
+          if (dAhead > 0.015 && dAhead < 0.35) {
+            lc.targetP = wrap01(lc.targetP + dAhead * 0.65);
+          } else if (Math.abs(dAhead) >= 0.35 && leaderSec.frac != null) {
+            lc.targetP = leaderSec.frac;
+          }
         }
       }
-      lc.targetP = nextLeaderP;
     }
 
     const leaderP = (leader && cars.get(leader.num)?.targetP) || 0.02;
@@ -266,43 +343,76 @@ export default function LiveTelemetryDock({
     rows.forEach((r, idx) => {
       let c = cars.get(r.num);
       const seg = extractSegmentProgress(r);
-      let targetP;
-
-      if (!hasCarsMoving) {
-        // Staggered F1 starting grid formation neatly behind Start/Finish straight
-        targetP = wrap01(0.996 - idx * 0.0034);
-      } else if (r.inPit) {
-        targetP = 0.992;
-      } else if (r.retired || r.stopped) {
-        targetP = c ? c.renderP : wrap01(0.994 - idx * 0.003);
-      } else if (idx === 0) {
-        targetP = leaderP;
-      } else {
-        const gapSec = parseGapSeconds(r.gap);
-        if (gapSec != null) {
-          targetP = wrap01(leaderP - gapSec / estLapSec);
-          if (seg.lastActive >= 0 && !seg.allActive) {
-            const bandCenter = (seg.lastActive + 0.5) / seg.total;
-            const dArc = Math.abs(shortestArcDelta(targetP, bandCenter));
-            if (dArc > 0.14) targetP = bandCenter;
-          }
-        } else if (seg.frac != null && !seg.allActive) {
-          targetP = wrap01(seg.frac - idx * 0.004);
-        } else {
-          targetP = wrap01(leaderP - idx * 0.032);
-        }
-      }
 
       if (!c) {
+        let initialP;
+        if (!hasCarsMoving) {
+          initialP = wrap01(0.996 - idx * 0.0034);
+        } else if (r.inPit) {
+          initialP = 0.992;
+        } else if (r.retired || r.stopped) {
+          initialP = wrap01(0.994 - idx * 0.003);
+        } else if (idx === 0) {
+          initialP = leaderP;
+        } else {
+          const gapSec = parseGapSeconds(r.gap);
+          if (gapSec != null) {
+            initialP = wrap01(leaderP - gapSec / estLapSec);
+            if (seg.lastActive >= 0 && !seg.allActive && seg.frac != null) {
+              if (Math.abs(shortestArcDelta(initialP, seg.frac)) > 0.14) initialP = seg.frac;
+            }
+          } else if (seg.frac != null && !seg.allActive) {
+            initialP = wrap01(seg.frac - idx * 0.004);
+          } else {
+            initialP = wrap01(leaderP - idx * 0.032);
+          }
+        }
         cars.set(r.num, {
-          renderP: targetP,
-          targetP,
+          renderP: initialP,
+          targetP: initialP,
           lastSeg: seg.lastActive,
+          segWindow: seg,
           anchorT: now,
-          anchorP: targetP,
+          anchorP: initialP,
         });
+        return;
+      }
+
+      c.segWindow = seg;
+      if (!hasCarsMoving) {
+        c.targetP = wrap01(0.996 - idx * 0.0034);
+      } else if (r.inPit) {
+        c.targetP = 0.992;
+      } else if (r.retired || r.stopped) {
+        c.targetP = c.renderP;
+      } else if (idx === 0) {
+        if (seg.lastActive !== c.lastSeg && seg.lastActive >= 0) {
+          c.lastSeg = seg.lastActive;
+          const dAhead = shortestArcDelta(c.targetP, seg.segStart);
+          if (dAhead > 0.015 && dAhead < 0.35) {
+            c.targetP = wrap01(c.targetP + dAhead * 0.65);
+          } else if (Math.abs(dAhead) >= 0.35 && seg.frac != null) {
+            c.targetP = seg.frac;
+          }
+        }
       } else {
-        c.targetP = targetP;
+        c.lastSeg = seg.lastActive;
+        const gapSec = parseGapSeconds(r.gap);
+        let desiredP;
+        if (gapSec != null) {
+          desiredP = wrap01(leaderP - gapSec / estLapSec);
+          if (seg.lastActive >= 0 && !seg.allActive && seg.frac != null) {
+            if (Math.abs(shortestArcDelta(desiredP, seg.frac)) > 0.14) desiredP = seg.frac;
+          }
+        } else if (seg.frac != null && !seg.allActive) {
+          desiredP = wrap01(seg.frac - idx * 0.004);
+        } else {
+          desiredP = wrap01(leaderP - idx * 0.032);
+        }
+        const delta = shortestArcDelta(c.targetP, desiredP);
+        if (delta > 0.02 || Math.abs(delta) > 0.25) {
+          c.targetP = wrap01(c.targetP + delta * 0.5);
+        }
       }
     });
   }, [rows, hasCarsMoving, isSessionEnded, estLapSec]);
@@ -345,11 +455,28 @@ export default function LiveTelemetryDock({
         const car = eng.cars.get(r.num);
         if (!car) continue;
 
-        if (eng.isLive && !r.inPit) {
-          car.targetP = wrap01(car.targetP + dt / eng.estLapSec);
+        const onTrack = eng.isLive && !r.inPit;
+        if (onTrack) {
+          let speedScale = 1;
+          const sw = car.segWindow;
+          if (sw && sw.lastActive >= 0 && !sw.allActive) {
+            const ahead = shortestArcDelta(sw.segEnd, car.targetP);
+            const behind = shortestArcDelta(car.targetP, sw.segStart);
+            if (ahead > 0 && ahead < 0.35) {
+              const fade = Math.min(1, ahead / 0.04);
+              speedScale = Math.max(0.08, 1 - fade * 0.92);
+            } else if (behind > 0.01 && behind < 0.25) {
+              speedScale = Math.min(1.85, 1 + behind * 12);
+            }
+          }
+          car.targetP = wrap01(car.targetP + (dt / eng.estLapSec) * speedScale);
         }
         const arc = shortestArcDelta(car.renderP, car.targetP);
-        car.renderP = wrap01(car.renderP + arc * Math.min(1, dt * (eng.isLive ? 4.5 : 8)));
+        if (onTrack && arc <= 0 && arc > -0.3) {
+          car.renderP = wrap01(car.renderP + (dt / eng.estLapSec) * 0.12);
+        } else {
+          car.renderP = wrap01(car.renderP + arc * Math.min(1, dt * (eng.isLive ? 4.5 : 8)));
+        }
 
         const pt = sampleTelemetryAtProgress(samples, car.renderP);
         if (!pt) continue;
@@ -407,7 +534,7 @@ export default function LiveTelemetryDock({
         );
       }
 
-      if (now - lastHud >= 120) {
+      if (now - lastHud >= 220) {
         lastHud = now;
         setSampleByNum(hudSamples);
       }
@@ -468,6 +595,30 @@ export default function LiveTelemetryDock({
 
   const leaderRow = rows[0] || null;
   const focusedRow = rows.find((r) => r.num === focusedNum) || rows[1] || leaderRow;
+  const effectiveFocusNum = collapsed ? null : focusedRow?.num || focusedNum;
+
+  const bannerNode = useMemo(
+    () =>
+      fullscreen && !embed ? (
+        <LiveBroadcastBanner liveState={liveState} rows={rows} onFocusDriver={onFocusDriver} />
+      ) : null,
+    [fullscreen, embed, liveState, rows, onFocusDriver]
+  );
+
+  const towerNode = useMemo(
+    () =>
+      fullscreen && !embed && rows.length > 0 ? (
+        <LiveBroadcastTower
+          rows={rows}
+          lap={lap}
+          sessionName={info?.Name || info?.Type}
+          trackFlag={trackFlag}
+          focusedNum={effectiveFocusNum}
+          onFocusDriver={onFocusDriver}
+        />
+      ) : null,
+    [fullscreen, embed, rows, lap, info?.Name, info?.Type, trackFlag, effectiveFocusNum, onFocusDriver]
+  );
 
   const handleSwitchOnboardDriver = (delta) => {
     const activeRows = rows.filter((r) => !r.retired && !r.stopped);
@@ -487,21 +638,9 @@ export default function LiveTelemetryDock({
         : feedStatus.toUpperCase()
       : 'CONNECTING…';
 
-  const bannerNode = fullscreen ? (
-    <LiveBroadcastBanner liveState={liveState} rows={rows} onFocusDriver={onFocusDriver} />
-  ) : null;
-
-  const towerNode =
-    fullscreen && rows.length > 0 ? (
-      <LiveBroadcastTower
-        rows={rows}
-        lap={lap}
-        sessionName={info?.Name || info?.Type}
-        trackFlag={trackFlag}
-        focusedNum={collapsed ? null : focusedRow?.num || focusedNum}
-        onFocusDriver={onFocusDriver}
-      />
-    ) : null;
+  if (embed) {
+    return null;
+  }
 
   if (onboardPov && !isSessionEnded && focusedRow) {
     const activeRows = rows.filter((r) => !r.retired && !r.stopped);

@@ -226,6 +226,7 @@ const GlobeMap = forwardRef(function GlobeMap(
   const prevAutoPitchRef = useRef(false);
   const provisionalFrameRef = useRef(false);
   const userMovedRef = useRef(false);
+  const pendingFlyRef = useRef(null);
   const pendingCarsRef = useRef([]);
   const carsCanvasRef = useRef(null);
   const threeCtrlRef = useRef(null);
@@ -366,14 +367,27 @@ const GlobeMap = forwardRef(function GlobeMap(
 
   const flyToCircuit = (circuit, { immediate = false } = {}) => {
     const map = mapRef.current;
-    if (!map || !circuit || !mapLoadedRef.current) return;
+    if (!map || !circuit) return;
+    const wantPitch = Boolean(latestRef.current.autoPitch3d);
+    if (!mapLoadedRef.current) {
+      pendingFlyRef.current = { circuit, immediate };
+      if (wantPitch || latestRef.current.embedMode) {
+        map.jumpTo({
+          center: [circuit.lon, circuit.lat],
+          zoom: 12.2,
+          bearing: wantPitch ? -18 : 0,
+          pitch: wantPitch ? 52 : 0,
+        });
+      }
+      return;
+    }
+    pendingFlyRef.current = null;
     const bounded = circuit.bbox && cameraForBounds(circuit.bbox, 16.5);
     const fallback = {
       center: [circuit.lon, circuit.lat],
       zoom: 14,
       padding: getInnerPadding() || getMapPadding(),
     };
-    const wantPitch = Boolean(latestRef.current.autoPitch3d);
     const targetPose = {
       ...(bounded || fallback),
       bearing: wantPitch ? -18 : 0,
@@ -381,11 +395,22 @@ const GlobeMap = forwardRef(function GlobeMap(
     };
     provisionalFrameRef.current = !bounded;
     userMovedRef.current = false;
-    const snap = immediate || (latestRef.current.embedMode && map.getZoom() < 5);
+    const curZoom = map.getZoom();
+    const snap = immediate || (latestRef.current.embedMode && curZoom < 5);
     if (snap) {
       map.jumpTo(targetPose);
+    } else if (curZoom < 9) {
+      // Skip crossing 10+ intermediate planet vector tile zoom levels across the globe
+      map.jumpTo({
+        center: targetPose.center,
+        zoom: 12.0,
+        padding: targetPose.padding,
+        bearing: 0,
+        pitch: wantPitch ? 15 : 0,
+      });
+      map.flyTo({ ...targetPose, duration: 680, curve: 1.05, essential: true });
     } else {
-      map.flyTo({ ...targetPose, duration: 1100, curve: 1.1, essential: true });
+      map.flyTo({ ...targetPose, duration: 850, curve: 1.05, essential: true });
     }
   };
 
@@ -454,7 +479,7 @@ const GlobeMap = forwardRef(function GlobeMap(
     ctx.clearRect(0, 0, rectW, rectH);
 
     const features = pendingCarsRef.current;
-    threeCtrlRef.current?.updateCars(features || []);
+    threeCtrlRef.current?.updateCars(features || [], { repaint: false });
     if (!features || !features.length) return;
     const zoom = map.getZoom();
     if (zoom < 9.5) return;
@@ -768,7 +793,7 @@ const GlobeMap = forwardRef(function GlobeMap(
         };
       };
 
-      // If globe fly-in is still far out, let an active flyTo finish or launch one smoothly
+      // If globe fly-in is still far out, let an active flyTo finish or snap-zoom cleanly
       if (curZoom < 11.5) {
         if (!map.isMoving() && now >= fst.transitionUntil) {
           const b = isOnboard
@@ -779,13 +804,22 @@ const GlobeMap = forwardRef(function GlobeMap(
           if (isOnboard) onboardBearingRef.current = b;
           const pose = computeTargetPose(0.05);
           applyPaddingIfChanged(pose.padding);
-          fst.transitionUntil = now + 1850;
+          if (curZoom < 9) {
+            map.jumpTo({
+              center: pose.center,
+              zoom: 12.2,
+              pitch: 20,
+              bearing: b,
+            });
+          }
+          fst.transitionUntil = now + 680;
           map.flyTo({
             center: pose.center,
             zoom: isOnboard ? 17.5 : 15.6,
             pitch: isOnboard ? 70 : 50,
             bearing: b,
-            duration: 1800,
+            duration: 650,
+            essential: true,
           });
         }
         if (!map.isMoving()) drawCarsCanvas();
@@ -802,16 +836,16 @@ const GlobeMap = forwardRef(function GlobeMap(
       const pose = computeTargetPose(dt);
       applyPaddingIfChanged(pose.padding);
 
-      // Smoothly pan when jumping across laps or clicking a distant driver chip
+      // Smoothly pan only on large telemetry jumps (lap wraps / distant driver switches)
       const distDeg = Math.hypot(pose.center[0] - curCenter.lng, pose.center[1] - curCenter.lat);
-      if (distDeg > 0.0015) {
-        fst.transitionUntil = now + 430;
+      if (distDeg > 0.006) {
+        fst.transitionUntil = now + 380;
         map.easeTo({
           center: pose.center,
           zoom: isOnboard ? Math.max(curZoom, 17.5) : Math.max(curZoom, 15.6),
           pitch: isOnboard ? 70 : 50,
           bearing: pose.bearing,
-          duration: 420,
+          duration: 360,
         });
         return;
       }
@@ -1203,7 +1237,13 @@ const GlobeMap = forwardRef(function GlobeMap(
       const firstLoad = !mapLoadedRef.current;
       mapLoadedRef.current = true;
 
-      if (latestRef.current.selected) {
+      const pending = pendingFlyRef.current;
+      pendingFlyRef.current = null;
+      if (pending?.circuit) {
+        flyToCircuit(pending.circuit, {
+          immediate: Boolean(pending.immediate || latestRef.current.embedMode),
+        });
+      } else if (latestRef.current.selected) {
         if (firstLoad) {
           flyToCircuit(latestRef.current.selected, {
             immediate: Boolean(latestRef.current.embedMode),

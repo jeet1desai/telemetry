@@ -72,3 +72,11 @@ export const RADIUS = {
   lg: 16,
   pill: 999,
 } as const;
+
+export const TAB_BAR_STYLE = {
+  backgroundColor: COLORS.bgElev,
+  borderTopColor: COLORS.line,
+  height: 62,
+  paddingBottom: 8,
+  paddingTop: 6,
+} as const;

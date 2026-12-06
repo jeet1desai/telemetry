@@ -62,9 +62,16 @@ export function CircuitsProvider({ children }: { children: React.ReactNode }) {
       api.loadOutlines(serverOrigin).catch(() => null),
       api.loadSeasons(serverOrigin).catch(() => []),
     ])
-      .then(([locs, outlines, seasonList]) => {
+      .then(async ([locs, outlines, seasonList]) => {
         if (cancelled) return;
-        const merged = outlines ? mergeOutlines(locs, outlines) : locs;
+        let finalOutlines = outlines;
+        if (!finalOutlines) {
+          await new Promise((r) => setTimeout(r, 400));
+          if (cancelled) return;
+          finalOutlines = await api.loadOutlines(serverOrigin).catch(() => null);
+        }
+        if (cancelled) return;
+        const merged = finalOutlines ? mergeOutlines(locs, finalOutlines) : locs;
         setCircuits(merged);
         setSeasons(seasonList);
       })

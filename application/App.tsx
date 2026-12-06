@@ -32,7 +32,7 @@ import { SchedulesScreen } from './src/screens/season/SchedulesScreen';
 import { SeasonHubScreen } from './src/screens/season/SeasonHubScreen';
 import { SeasonMatrixScreen } from './src/screens/season/SeasonMatrixScreen';
 import { StandingsScreen } from './src/screens/season/StandingsScreen';
-import { COLORS } from './src/theme/tokens';
+import { COLORS, TAB_BAR_STYLE } from './src/theme/tokens';
 
 const Tab = createBottomTabNavigator();
 const SeasonStack = createNativeStackNavigator();
@@ -149,13 +149,7 @@ export default function App() {
                 initialRouteName="DashboardTab"
                 screenOptions={({ route }) => ({
                   headerShown: false,
-                  tabBarStyle: {
-                    backgroundColor: COLORS.bgElev,
-                    borderTopColor: COLORS.line,
-                    height: 62,
-                    paddingBottom: 8,
-                    paddingTop: 6,
-                  },
+                  tabBarStyle: TAB_BAR_STYLE,
                   tabBarActiveTintColor: COLORS.accent,
                   tabBarInactiveTintColor: COLORS.text3,
                   tabBarLabelStyle: {

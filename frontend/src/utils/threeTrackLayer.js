@@ -932,12 +932,12 @@ export function createThreeTrackController() {
     mapRef?.triggerRepaint();
   }
 
-  function updateCars(features) {
+  function updateCars(features, { repaint = true } = {}) {
     if (!carsGroup || !origin) return;
     if (!active || !features?.length) {
       if (scStates.size || carCoords.size) {
         clearCarMeshes();
-        mapRef?.triggerRepaint();
+        if (repaint) mapRef?.triggerRepaint();
       }
       return;
     }
@@ -1030,7 +1030,7 @@ export function createThreeTrackController() {
       disposeGroup(entry.group);
       scStates.delete('SC');
     }
-    mapRef?.triggerRepaint();
+    if (repaint) mapRef?.triggerRepaint();
   }
 
   const customLayer = {

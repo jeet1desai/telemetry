@@ -4,10 +4,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import { setStatusBarHidden } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BackHandler,
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,7 +23,7 @@ import { RenderedCar, TrackMapCanvas } from '../components/TrackMapCanvas';
 import { useCircuits } from '../context/CircuitsContext';
 import { useConfig } from '../context/ConfigContext';
 import { useLiveTiming } from '../hooks/useLiveTiming';
-import { COLORS, COMPOUNDS, RADIUS, SPACING } from '../theme/tokens';
+import { COLORS, COMPOUNDS, RADIUS, SPACING, TAB_BAR_STYLE } from '../theme/tokens';
 import type { LiveCell, LiveDriverRow, TelemetrySample } from '../types/apex';
 import { api } from '../utils/api';
 import {
@@ -174,7 +175,7 @@ export function LiveScreen() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const navigation = useNavigation<any>();
   const { serverOrigin } = useConfig();
-  const { circuits, bySlug } = useCircuits();
+  const { circuits, bySlug, loadingLocations } = useCircuits();
   const { state, conn, feedStatus } = useLiveTiming();
 
   const [tab, setTab] = useState<'lap' | 'sector' | 'tire' | 'quali' | 'control'>('lap');
@@ -470,19 +471,32 @@ export function LiveScreen() {
   }, [isFocused, fullscreen]);
 
   // Lock screen orientation to horizontal LANDSCAPE while Full-Screen Live is active,
-  // and explicitly restore PORTRAIT_UP when exiting back to vertical
+  // hide system status bar + bottom tab bar for edge-to-edge full screen, and restore on exit
   useEffect(() => {
+    setStatusBarHidden(fullscreen, 'fade');
+    navigation.setOptions({
+      tabBarStyle: fullscreen ? { display: 'none' } : TAB_BAR_STYLE,
+    });
     if (fullscreen) {
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
     } else {
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
     }
+    const backSub = fullscreen
+      ? BackHandler.addEventListener('hardwareBackPress', () => {
+          closeFullscreen();
+          return true;
+        })
+      : null;
     return () => {
+      backSub?.remove();
       if (fullscreen) {
+        setStatusBarHidden(false, 'fade');
+        navigation.setOptions({ tabBarStyle: TAB_BAR_STYLE });
         ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
       }
     };
-  }, [fullscreen]);
+  }, [fullscreen, navigation]);
 
   const liveCars = useMemo<RenderedCar[]>(() => {
     if (!rows.length || !trackSamples?.length || isEnded) return [];
@@ -642,9 +656,11 @@ export function LiveScreen() {
     );
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
-      {/* Top Broadcast Header */}
-      <AppHeader title="Live Timing" />
+    <View style={[styles.screen, !fullscreen && { paddingTop: insets.top }]}>
+      {!fullscreen ? (
+        <>
+          {/* Top Broadcast Header */}
+          <AppHeader title="Live Timing" />
 
       {/* Compact Broadcast Session Sub-Bar */}
       <View style={styles.sessionBar}>
@@ -743,6 +759,8 @@ export function LiveScreen() {
               followCam={followCam}
               flexFill
               liveMode
+              loading={loadingLocations}
+              fallbackSamples={trackSamples}
               topRightExtra={
                 <Pressable onPress={() => setFullscreen(true)} style={styles.fsCircleBtn}>
                   <Ionicons name="expand-outline" size={15} color={COLORS.onAccent} />
@@ -763,6 +781,8 @@ export function LiveScreen() {
               followCam={followCam}
               height={220}
               liveMode
+              loading={loadingLocations}
+              fallbackSamples={trackSamples}
               topRightExtra={
                 <Pressable onPress={() => setFullscreen(true)} style={styles.fsCircleBtn}>
                   <Ionicons name="expand-outline" size={15} color={COLORS.onAccent} />
@@ -825,28 +845,21 @@ export function LiveScreen() {
           )}
         </ScrollView>
       )}
-
-      {/* True Full-Screen Horizontal Broadcast Modal (Landscape + Map + Horizontal Strip) */}
-      <Modal
-        visible={fullscreen}
-        animationType="fade"
-        supportedOrientations={['landscape', 'landscape-left', 'landscape-right', 'portrait']}
-        onRequestClose={closeFullscreen}
-      >
-        <View
-          style={[
-            styles.fsRoot,
-            {
-              paddingLeft: Math.max(insets.left, 8),
-              paddingRight: Math.max(insets.right, 8),
-              paddingBottom: Math.max(insets.bottom, 6),
-              paddingTop: Math.max(insets.top, 6),
-            },
-          ]}
-        >
+        </>
+      ) : (
+        <View style={styles.fsOverlay}>
           {/* Left Compact Collapsible Broadcast Tower */}
           {!towerCollapsed && (
-            <View style={styles.fsSidebar}>
+            <View
+              style={[
+                styles.fsSidebar,
+                {
+                  paddingLeft: Math.max(insets.left, 8),
+                  paddingTop: 8,
+                  paddingBottom: 6,
+                },
+              ]}
+            >
               <View style={styles.fsSidebarHead}>
                 <View style={styles.fsLivePill}>
                   <View
@@ -911,6 +924,8 @@ export function LiveScreen() {
               followCam={followCam}
               flexFill
               liveMode
+              loading={loadingLocations}
+              fallbackSamples={trackSamples}
               topRightExtra={
                 <View style={styles.fsTopControls}>
                   {towerCollapsed && (
@@ -953,7 +968,15 @@ export function LiveScreen() {
             />
 
             {/* Floating Bottom Horizontal Telemetry HUD Bar */}
-            <View style={styles.fsBottomBar}>
+            <View
+              style={[
+                styles.fsBottomBar,
+                {
+                  bottom: 10,
+                  right: Math.max(insets.right, 10),
+                },
+              ]}
+            >
               {track && (
                 <View style={[styles.flagPill, { borderColor: track.color }]}>
                   <View style={[styles.flagDot, { backgroundColor: track.color }]} />
@@ -1000,7 +1023,7 @@ export function LiveScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      )}
     </View>
   );
 }
@@ -1333,8 +1356,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
   },
-  // Full-Screen Horizontal Live Broadcast Modal
-  fsRoot: {
+  // Full-Screen Horizontal Live Broadcast Overlay (Edge-to-Edge Main Window)
+  fsOverlay: {
     flex: 1,
     flexDirection: 'row',
     backgroundColor: '#06090e',

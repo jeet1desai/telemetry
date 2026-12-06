@@ -80,7 +80,7 @@ export default function ExplorePage() {
   const [liveHudCollapsed, setLiveHudCollapsed] = useState(false);
   const [telemetryHudCollapsed, setTelemetryHudCollapsed] = useState(false);
   const [liveTrackProfile, setLiveTrackProfile] = useState(null);
-  const [liveFocusedNum, setLiveFocusedNum] = useState(null);
+  const [liveFocusedNum, setLiveFocusedNum] = useState(() => searchParams.get('focus') || null);
   const autoLiveRef = useRef(false);
   const [telemetryState, setTelemetryState] = useState({
     supported: false,
@@ -159,7 +159,7 @@ export default function ExplorePage() {
     setActiveTelemetry(null);
     setFocusedDriverNumber(null);
 
-    if (!selectedId) {
+    if (!selectedId || (searchParams.get('embed') === '1' && searchParams.get('live') === '1')) {
       setTelemetryState({
         supported: false,
         sessionsLoading: false,
@@ -806,9 +806,12 @@ export default function ExplorePage() {
         speedTrack={activeTelemetry ? activeTelemetry.speedTrack : null}
         circuit3dActive={Boolean(selected || activeTelemetry || isLiveView)}
         autoPitch3d={Boolean(activeTelemetry || isLiveView || isEmbed)}
-        telemetryActive={Boolean(
-          (activeTelemetry && !telemetryHudCollapsed) || (isLiveView && !liveHudCollapsed)
-        )}
+        telemetryActive={
+          !isEmbed &&
+          Boolean(
+            (activeTelemetry && !telemetryHudCollapsed) || (isLiveView && !liveHudCollapsed)
+          )
+        }
         embedMode={isEmbed}
         selected={selected}
         hoveredId={hoveredId}
@@ -969,7 +972,7 @@ export default function ExplorePage() {
         />
       </aside>
 
-      {isEmbed ? null : isLiveView && liveTrackProfile?.samples?.length > 0 ? (
+      {isLiveView && liveTrackProfile?.samples?.length > 0 ? (
         <LiveTelemetryDock
           liveState={liveState}
           conn={liveConn}
@@ -980,11 +983,14 @@ export default function ExplorePage() {
           onFocusDriver={setLiveFocusedNum}
           mapRef={mapRef}
           fullscreen
+          embed={isEmbed}
+          initialFollow={isEmbed ? searchParams.get('follow') === '1' : undefined}
           collapsed={liveHudCollapsed}
           onToggleCollapsed={() => setLiveHudCollapsed((v) => !v)}
           onClose={handleStopLive}
         />
       ) : (
+        !isEmbed &&
         activeTelemetry &&
         isDetail && (
           <TelemetryDock

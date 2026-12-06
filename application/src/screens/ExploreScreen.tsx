@@ -514,6 +514,8 @@ export function ExploreScreen() {
             }}
             followCam={followCam}
             liveMode={liveOverlayActive}
+            loading={loadingLocations}
+            fallbackSamples={telemetry?.trackSamples || liveTrackSamples}
             height={320}
           />
 
