@@ -2836,6 +2836,184 @@ mark {
   gap: 10px;
   margin-top: 0;
 }
+.dash-crowns-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.dash-crown-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: #070a0fcc;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--accent);
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 0.15s, background 0.15s;
+}
+.dash-crown-card:hover {
+  background: #0d121cee;
+  border-color: var(--accent-line);
+}
+.dash-crown-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dash-crown-kicker {
+  font: 700 10px/1 var(--font-display);
+  letter-spacing: 0.09em;
+  color: var(--text-3);
+}
+.dash-crown-name {
+  font: 700 clamp(17px, 1.5vw, 22px)/1.1 var(--font-display);
+  color: var(--text);
+}
+.dash-crown-meta {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.dash-crown-meta b {
+  color: var(--accent);
+  font-family: var(--font-display);
+}
+.dash-finalists-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.dash-mini-board {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: #ffffff05;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dash-mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 10px/1 var(--font-display);
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.dash-mini-head a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.dash-mini-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  min-width: 0;
+}
+.dash-mini-pos {
+  width: 20px;
+  color: var(--text-3);
+  font: 700 11px/1 var(--font-display);
+}
+.dash-mini-bar {
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  flex: none;
+}
+.dash-mini-name {
+  font: 700 12px/1 var(--font-display);
+  color: var(--text);
+  min-width: 34px;
+}
+.dash-mini-name-wide {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-mini-team {
+  flex: 1;
+  color: var(--text-3);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-mini-pts {
+  font: 700 12.5px/1 var(--font-display);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.dash-finale-visor {
+  gap: 12px;
+}
+.dash-visor-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dash-visor-link {
+  font: 700 11px/1 var(--font-display);
+  color: var(--accent);
+  text-decoration: none;
+}
+.dash-podium-strip {
+  width: 100%;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dash-podium-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  min-width: 0;
+}
+.dash-podium-pos {
+  width: 22px;
+  color: var(--text-3);
+  font: 700 11px/1 var(--font-display);
+}
+.dash-podium-pos.is-p1 {
+  color: var(--accent);
+}
+.dash-podium-driver {
+  font: 700 12px/1 var(--font-display);
+  color: var(--text);
+  min-width: 34px;
+}
+.dash-podium-team {
+  flex: 1;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-podium-time {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+}
+@media (max-width: 720px) {
+  .dash-crowns-grid,
+  .dash-finalists-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .dash-actions .btn {
   text-decoration: none;
 }

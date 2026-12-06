@@ -71,6 +71,13 @@ export function DashboardScreen() {
   const completedRounds = data?.completedRounds || 0;
   const seasonPct = totalRounds ? Math.round((completedRounds / totalRounds) * 100) : 0;
   const leader = data?.driverStandings?.[0] || null;
+  const teamLeader = data?.constructorStandings?.[0] || null;
+  const latestRace = data?.latestRace || null;
+  const latestSvg = latestRace?.circuit?.geometry
+    ? geometryToSvgPath(latestRace.circuit.geometry, 320, 170, 16)
+    : '';
+  const topDrivers = (data?.driverStandings || []).slice(0, 4);
+  const topTeams = (data?.constructorStandings || []).slice(0, 4);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -360,11 +367,248 @@ export function DashboardScreen() {
                   </View>
                 </GlassCard>
               ) : (
-                <GlassCard style={styles.heroCard}>
-                  <Text style={styles.heroTitle}>{data.season} Season Complete</Text>
-                  <Text style={styles.heroSub}>
-                    All {data.totalRounds} Grand Prix rounds have finished.
-                  </Text>
+                <GlassCard style={[styles.heroCard, isWide && styles.heroCardWide]}>
+                  <View style={[styles.heroSplit, isWide && styles.heroSplitWide]}>
+                    <View style={[styles.heroCopy, isWide && styles.heroCopyWide]}>
+                      <View style={styles.heroMetaRow}>
+                        <View style={styles.liveChip}>
+                          <View style={styles.pulseDot} />
+                          <Text style={styles.liveChipText}>SEASON COMPLETE</Text>
+                        </View>
+                        <View style={styles.roundPill}>
+                          <Text style={styles.roundPillText}>
+                            {completedRounds} / {totalRounds} ROUNDS
+                          </Text>
+                        </View>
+                        {latestRace?.circuit?.cc ? (
+                          <Text style={styles.ccText}>{latestRace.circuit.cc}</Text>
+                        ) : null}
+                      </View>
+
+                      <Text style={[styles.heroTitle, isWide && styles.heroTitleWide]}>
+                        {data.season} World Championship
+                      </Text>
+                      <Text style={styles.heroSub}>
+                        All {data.totalRounds} Grand Prix rounds finished · Final standings &amp;
+                        finale podium
+                      </Text>
+
+                      {/* WDC & WCC Champions Row */}
+                      <View style={[styles.crownsRow, !isWide && styles.crownsCol]}>
+                        {leader ? (
+                          <Pressable
+                            onPress={() =>
+                              navigation.navigate('SeasonTab', { screen: 'Standings' })
+                            }
+                            style={[
+                              styles.crownCard,
+                              { borderLeftColor: leader.teamColor || COLORS.accent },
+                            ]}
+                          >
+                            <View style={styles.crownTop}>
+                              <Text style={styles.crownKicker}>DRIVERS CHAMPION</Text>
+                              {leader.driver?.code ? (
+                                <View style={styles.kpiTag}>
+                                  <Text style={styles.kpiTagText}>{leader.driver.code}</Text>
+                                </View>
+                              ) : null}
+                            </View>
+                            <Text style={styles.crownName} numberOfLines={1}>
+                              {leader.driver?.givenName} {leader.driver?.familyName}
+                            </Text>
+                            <Text style={styles.crownMeta} numberOfLines={1}>
+                              <Text style={styles.crownPts}>{leader.points} PTS</Text> ·{' '}
+                              {leader.wins}W · {leader.constructor?.name}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+
+                        {teamLeader ? (
+                          <Pressable
+                            onPress={() =>
+                              navigation.navigate('SeasonTab', { screen: 'Standings' })
+                            }
+                            style={[
+                              styles.crownCard,
+                              { borderLeftColor: teamLeader.teamColor || COLORS.green },
+                            ]}
+                          >
+                            <View style={styles.crownTop}>
+                              <Text style={styles.crownKicker}>CONSTRUCTORS CHAMPION</Text>
+                              <View style={styles.kpiTag}>
+                                <Text style={styles.kpiTagText}>WCC P1</Text>
+                              </View>
+                            </View>
+                            <Text style={styles.crownName} numberOfLines={1}>
+                              {teamLeader.constructor?.name}
+                            </Text>
+                            <Text style={styles.crownMeta} numberOfLines={1}>
+                              <Text style={styles.crownPts}>{teamLeader.points} PTS</Text> ·{' '}
+                              {teamLeader.wins} wins
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+
+                      {/* Mini Final Standings Strip */}
+                      {(topDrivers.length > 0 || topTeams.length > 0) && (
+                        <View style={[styles.finalistsGrid, !isWide && styles.finalistsCol]}>
+                          {topDrivers.length > 0 ? (
+                            <View style={styles.miniBoard}>
+                              <Text style={styles.miniTitle}>DRIVERS TOP {topDrivers.length}</Text>
+                              {topDrivers.map((d) => (
+                                <View key={d.driver?.driverId || d.position} style={styles.miniRow}>
+                                  <Text style={styles.miniPos}>P{d.position}</Text>
+                                  <View
+                                    style={[
+                                      styles.miniBar,
+                                      { backgroundColor: d.teamColor || COLORS.accent },
+                                    ]}
+                                  />
+                                  <Text style={styles.miniName} numberOfLines={1}>
+                                    {d.driver?.code || d.driver?.familyName}
+                                  </Text>
+                                  <Text style={styles.miniSub} numberOfLines={1}>
+                                    {d.driver?.familyName}
+                                  </Text>
+                                  <Text style={styles.miniPts}>{d.points}</Text>
+                                </View>
+                              ))}
+                            </View>
+                          ) : null}
+
+                          {topTeams.length > 0 ? (
+                            <View style={styles.miniBoard}>
+                              <Text style={styles.miniTitle}>TEAMS TOP {topTeams.length}</Text>
+                              {topTeams.map((c) => (
+                                <View
+                                  key={c.constructor?.constructorId || c.position}
+                                  style={styles.miniRow}
+                                >
+                                  <Text style={styles.miniPos}>P{c.position}</Text>
+                                  <View
+                                    style={[
+                                      styles.miniBar,
+                                      { backgroundColor: c.teamColor || COLORS.green },
+                                    ]}
+                                  />
+                                  <Text style={styles.miniNameWide} numberOfLines={1}>
+                                    {c.constructor?.name}
+                                  </Text>
+                                  <Text style={styles.miniPts}>{c.points}</Text>
+                                </View>
+                              ))}
+                            </View>
+                          ) : null}
+                        </View>
+                      )}
+                    </View>
+
+                    {latestRace ? (
+                      <View style={[styles.blueprintBox, isWide && styles.blueprintBoxWide]}>
+                        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+                          <Defs>
+                            <Pattern
+                              id="blueprintGridComplete"
+                              width="18"
+                              height="18"
+                              patternUnits="userSpaceOnUse"
+                            >
+                              <Path
+                                d="M 18 0 L 0 0 0 18"
+                                fill="none"
+                                stroke="rgba(255,255,255,0.045)"
+                                strokeWidth="1"
+                              />
+                            </Pattern>
+                          </Defs>
+                          <Rect width="100%" height="100%" fill="url(#blueprintGridComplete)" />
+                        </Svg>
+                        <Text style={styles.visorTag}>
+                          R{latestRace.round} · {latestRace.raceName.toUpperCase()}
+                        </Text>
+                        {latestSvg ? (
+                          <View style={styles.blueprintSvgWrap}>
+                            <Svg width="100%" height={isWide ? 160 : 120} viewBox="0 0 320 170">
+                              <Path
+                                d={latestSvg}
+                                fill="none"
+                                stroke="rgba(204,255,0,0.22)"
+                                strokeWidth={7}
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                              <Path
+                                d={latestSvg}
+                                fill="none"
+                                stroke={COLORS.accent}
+                                strokeWidth={2.8}
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </Svg>
+                          </View>
+                        ) : null}
+                        {latestRace.podium?.length ? (
+                          <View style={styles.podiumList}>
+                            {latestRace.podium.map((p) => (
+                              <View key={String(p.position)} style={styles.miniRow}>
+                                <Text
+                                  style={[
+                                    styles.miniPos,
+                                    Number(p.position) === 1 && { color: COLORS.accent },
+                                  ]}
+                                >
+                                  P{p.position}
+                                </Text>
+                                <View
+                                  style={[
+                                    styles.miniBar,
+                                    { backgroundColor: p.teamColor || COLORS.accent },
+                                  ]}
+                                />
+                                <Text style={styles.miniName}>
+                                  {p.driver?.code || p.driver?.familyName}
+                                </Text>
+                                <Text style={styles.miniSub} numberOfLines={1}>
+                                  {p.constructor?.name}
+                                </Text>
+                                <Text style={styles.miniPts}>{p.timeText}</Text>
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
+
+                  <View style={[styles.heroActions, !isWide && styles.heroActionsMobile]}>
+                    <Pressable
+                      onPress={() => navigation.navigate('SeasonTab', { screen: 'Standings' })}
+                      style={[styles.primaryCta, !isWide && styles.primaryCtaMobile]}
+                    >
+                      <Text style={styles.primaryCtaText}>Final Championship Standings</Text>
+                      <Ionicons name="chevron-forward" size={16} color={COLORS.onAccent} />
+                    </Pressable>
+                    <View style={isWide ? styles.ghostRowWide : styles.ghostRowMobile}>
+                      <Pressable
+                        onPress={() =>
+                          navigation.navigate('SeasonTab', { screen: 'RaceResults' })
+                        }
+                        style={[styles.ghostCta, !isWide && styles.ghostCtaMobile]}
+                      >
+                        <Text style={styles.ghostCtaText}>
+                          {isWide ? 'Race Classification' : 'Results'}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => navigation.navigate('SeasonTab', { screen: 'Schedules' })}
+                        style={[styles.ghostCta, !isWide && styles.ghostCtaMobile]}
+                      >
+                        <Text style={styles.ghostCtaText}>Calendar</Text>
+                      </Pressable>
+                    </View>
+                  </View>
                 </GlassCard>
               )}
             </View>
@@ -769,5 +1013,120 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     fontSize: 12.5,
     fontWeight: '700',
+  },
+  crownsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  crownsCol: {
+    flexDirection: 'column',
+  },
+  crownCard: {
+    flex: 1,
+    backgroundColor: 'rgba(7, 10, 15, 0.78)',
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
+    borderLeftWidth: 3,
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+  },
+  crownTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  crownKicker: {
+    color: COLORS.text3,
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  crownName: {
+    color: COLORS.text,
+    fontSize: 17,
+    fontWeight: '900',
+  },
+  crownMeta: {
+    color: COLORS.text2,
+    fontSize: 12,
+  },
+  crownPts: {
+    color: COLORS.accent,
+    fontWeight: '800',
+  },
+  finalistsGrid: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+  finalistsCol: {
+    flexDirection: 'column',
+  },
+  miniBoard: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.035)',
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: 11,
+    padding: 10,
+    gap: 6,
+  },
+  miniTitle: {
+    color: COLORS.text3,
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    paddingBottom: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.line,
+  },
+  miniRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  miniPos: {
+    width: 20,
+    color: COLORS.text3,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  miniBar: {
+    width: 3,
+    height: 13,
+    borderRadius: 2,
+  },
+  miniName: {
+    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: '800',
+    minWidth: 30,
+  },
+  miniNameWide: {
+    flex: 1,
+    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  miniSub: {
+    flex: 1,
+    color: COLORS.text3,
+    fontSize: 11.5,
+  },
+  miniPts: {
+    color: COLORS.text2,
+    fontSize: 12,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  podiumList: {
+    width: '100%',
+    borderTopWidth: 1,
+    borderTopColor: COLORS.line,
+    paddingTop: 10,
+    gap: 6,
   },
 });

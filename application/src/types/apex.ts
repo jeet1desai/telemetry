@@ -166,6 +166,24 @@ export interface DashboardOverview {
   telemetryTracksCount: number;
   cachedTelemetryCount: number;
   driverStandings: StandingItem[];
+  constructorStandings?: StandingItem[];
+  latestRace?: {
+    season: number | string;
+    round: number | string;
+    raceName: string;
+    date: string;
+    circuit: {
+      id?: string;
+      slug?: string;
+      name?: string;
+      location?: string;
+      cc?: string;
+      length?: number | null;
+      altitude?: number | null;
+      geometry?: GeoJsonGeometry | null;
+    } | null;
+    podium?: RaceResultItem[];
+  } | null;
   next: {
     race: ScheduleRace;
     session: WeekendSession;
